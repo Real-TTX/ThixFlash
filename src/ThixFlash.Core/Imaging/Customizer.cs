@@ -60,8 +60,10 @@ internal static partial class Customizer
     /// <summary>Writes a file (its folders are made); returns its length.</summary>
     public static long WriteFile(FatFileSystem fat, string path, Stream content, CancellationToken cancellationToken)
     {
-        var folder = Path.GetDirectoryName(path);
-        if (!string.IsNullOrEmpty(folder) && !fat.DirectoryExists(folder))
+        // the folder on the FAT volume: "\" separates there on every system (Path.GetDirectoryName would see none on macOS)
+        var separator = path.LastIndexOf('\\');
+        var folder = separator > 0 ? path[..separator] : "";
+        if (folder.Length > 0 && !fat.DirectoryExists(folder))
         {
             fat.CreateDirectory(folder);
         }
