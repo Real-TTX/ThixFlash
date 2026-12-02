@@ -34,6 +34,9 @@ internal sealed class TestData : IDisposable
         DriveService.ListForTests = () => Drives;
         DriveService.Refresh();
         CatalogService.FetchForTests = null;
+        CatalogService.DownloadForTests = null;
+        CatalogService.BrowserFoldersForTests = null;
+        CatalogService.BrowserPollInterval = TimeSpan.FromSeconds(2);
     }
 
     public string Folder { get; }
@@ -59,6 +62,9 @@ internal sealed class TestData : IDisposable
         ProcessRunner.ForTests = null;
         DriveService.ListForTests = null;
         CatalogService.FetchForTests = null;
+        CatalogService.DownloadForTests = null;
+        CatalogService.BrowserFoldersForTests = null;
+        CatalogService.BrowserPollInterval = TimeSpan.FromSeconds(2);
         FlashStore.Close();
         CloudClient.HandlerForTests = null;
         Ui.OpenExternalForTests = null;

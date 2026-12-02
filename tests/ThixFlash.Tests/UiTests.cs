@@ -77,6 +77,73 @@ public sealed class UiTests
     }
 
     [AvaloniaFact]
+    public void Images_herunterladen_offers_windows_linux_and_the_raspberry_pi_and_takes_windows_from_the_browser()
+    {
+        using var data = new TestData();
+        SampleData.Create();
+        data.AddDrive("SanDisk", 600 * MiB);
+        CatalogService.FetchForTests = SampleCatalog.Fetch;
+        string ChooseText(Dialogs.CatalogDialog dialog) => ((IconLabel)dialog.ChooseButton.Content!).Text;
+
+        var dialog = new Dialogs.CatalogDialog();
+        dialog.Show();
+        Wait(dialog, dialog.LoadAsync(CatalogSection.Windows));
+        Assert.Equal(["Windows 11", "Windows 11 für Arm", "Windows 10"], dialog.ListOf(CatalogSection.Windows).Entries.Select(entry => entry.Name));
+        Assert.Equal("Im Browser herunterladen", ChooseText(dialog));
+        Save(dialog, "download-windows");
+
+        // Linux: the distributions, each a folder with its newest releases
+        Wait(dialog, dialog.LoadAsync(CatalogSection.Linux));
+        var linux = dialog.ListOf(CatalogSection.Linux);
+        Assert.Same(linux, Assert.IsType<TabItem>(dialog.Tabs.SelectedItem).Content);
+        Assert.Equal("Öffnen", ChooseText(dialog));
+        Wait(dialog, dialog.OpenAsync(linux.Entries[0]));
+        Assert.Equal("Ubuntu 26.04.1 LTS Desktop", linux.Entries[0].Name);
+        Assert.Equal("Herunterladen und wählen", ChooseText(dialog));
+        Assert.True(linux.CanGoUp);
+        Save(dialog, "download-linux");
+        linux.GoUp();
+        Assert.Equal("Ubuntu", linux.Entries[0].Name);
+
+        Wait(dialog, dialog.LoadAsync(CatalogSection.RaspberryPi));
+        Assert.Equal(["Raspberry Pi OS (64-bit)", "Raspberry Pi OS (other)", "Other general-purpose OS"], dialog.ListOf(CatalogSection.RaspberryPi).Entries.Select(entry => entry.Name));
+        dialog.Close();
+
+        // Windows 11: Microsoft's page opens, the ISO the browser saves becomes the image
+        var opened = new List<string>();
+        Ui.OpenExternalForTests = opened.Add;
+        var downloads = Path.Combine(data.Folder, "Downloads");
+        Directory.CreateDirectory(downloads);
+        CatalogService.BrowserFoldersForTests = [downloads];
+        CatalogService.BrowserPollInterval = TimeSpan.FromMilliseconds(40);
+        var window = Open();
+        var page = window.WritePage;
+        var windows11 = CatalogService.WindowsEntries(new System.Globalization.CultureInfo("de-DE"))[0];
+        var taking = page.TakeFromCatalogAsync(windows11);
+        Settle(window);
+        Assert.Equal([windows11.PageUrl], opened);
+        Assert.False(taking.IsCompleted);
+        Assert.False(page.WriteButton.IsEnabled);
+        Save(window, "write-waiting-for-browser");
+        var iso = Path.Combine(downloads, "Win11_26H2_German_x64.iso");
+        File.Copy(SampleData.PathOf(SampleData.WindowsIso), iso);
+        File.SetLastWriteTimeUtc(iso, DateTime.UtcNow);
+        Wait(window, taking);
+        Assert.Equal(iso, page.Image?.Path);
+        Assert.True(page.WindowsTab.IsVisible);
+        Assert.True(page.WriteButton.IsEnabled);
+
+        // an image chosen while waiting ends the waiting
+        var again = page.TakeFromCatalogAsync(windows11);
+        Settle(window);
+        Wait(window, page.SetImageAsync(SampleData.PathOf(SampleData.LinuxIso)));
+        Wait(window, again);
+        Assert.Equal(SampleData.PathOf(SampleData.LinuxIso), page.Image?.Path);
+        Assert.True(page.WriteButton.IsEnabled);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void Writing_from_the_page_puts_the_raspberry_pi_image_and_its_setup_onto_the_stick()
     {
         using var data = new TestData();

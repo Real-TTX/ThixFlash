@@ -99,6 +99,36 @@ internal static class SelfTest
             return Task.FromResult($"{windows.Title}, {linux.Title}, {pi.Title}");
         });
 
+        await Check("Images herunterladen (Ubuntu, Debian, Fedora, Linux Mint, Raspberry Pi from the sample catalog)", async () =>
+        {
+            CatalogService.FetchForTests = SampleCatalog.Fetch;
+            try
+            {
+                var counts = new List<int>();
+                foreach (var distribution in await CatalogService.LoadAsync(CatalogSection.Linux))
+                {
+                    var images = await CatalogService.LoadFolderAsync(distribution);
+                    Ensure(images.Count > 0 && images.All(image => image.DownloadSha256.Length == 64), $"{distribution.Name}: no images");
+                    counts.Add(images.Count);
+                }
+
+                Ensure((await CatalogService.LoadAsync(CatalogSection.RaspberryPi)).Count == 3, "Raspberry Pi catalog not read");
+                Ensure((await CatalogService.LoadAsync(CatalogSection.Windows)).All(entry => entry.IsBrowserDownload), "Windows entries");
+                var dialog = new Dialogs.CatalogDialog();
+                dialog.Show();
+                await dialog.LoadAsync(CatalogSection.Linux);
+                await dialog.OpenAsync(dialog.ListOf(CatalogSection.Linux).Entries[0]);
+                await Settle();
+                Ensure(dialog.ListOf(CatalogSection.Linux).Entries.Count == counts[0], "dialog does not show Ubuntu");
+                dialog.Close();
+                return string.Join(", ", counts);
+            }
+            finally
+            {
+                CatalogService.FetchForTests = null;
+            }
+        });
+
         await Check("unpacking (zstd through SharpCompress)", () =>
         {
             var path = Path.Combine(work, "data.img.zst");

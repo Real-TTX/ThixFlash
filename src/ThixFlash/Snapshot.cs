@@ -44,7 +44,8 @@ internal static class Snapshot
     [
         "setup-welcome", "setup-options", "setup-progress", "setup-finish", "setup-update", "setup-uninstall",
         "main-write", "main-write-windows", "main-write-windows-options", "main-write-pi", "main-backups", "main-backup", "main-profiles", "main-profile",
-        "main-drives", "main-format", "main-history", "main-settings", "main-writing-settings", "main-cloud", "main-cloud-code", "main-about", "main-folded", "toast",
+        "main-drives", "main-format", "main-history", "main-settings", "main-writing-settings", "main-cloud", "main-cloud-code", "main-about", "main-folded",
+        "download-windows", "download-linux", "download-pi", "toast",
     ];
 
     /// <summary>Every file a snapshot writes (the tray icons are the same in both themes).</summary>
@@ -131,6 +132,7 @@ internal static class Snapshot
                 Application.Current.RequestedThemeVariant = theme == "dark" ? ThemeVariant.Dark : ThemeVariant.Light;
                 RenderSetup(folder, theme, report);
                 RenderMainWindow(folder, theme, report);
+                RenderDownloads(folder, theme, report);
                 RenderToast(folder, theme, report);
             }
 
@@ -307,6 +309,28 @@ internal static class Snapshot
         window.Close();
     }
 
+    /// <summary>"Images herunterladen" on its three tabs – Linux with Ubuntu opened – from the sample catalog (no network).</summary>
+    private static void RenderDownloads(string folder, string theme, SnapshotReport report)
+    {
+        var dialog = new Dialogs.CatalogDialog();
+        dialog.Show();
+        foreach (var (section, name) in new[] { (CatalogSection.Windows, "windows"), (CatalogSection.Linux, "linux"), (CatalogSection.RaspberryPi, "pi") })
+        {
+            Wait(dialog.LoadAsync(section));
+            if (section == CatalogSection.Linux)
+            {
+                var linux = dialog.ListOf(section);
+                Wait(dialog.OpenAsync(linux.Entries[0]));
+            }
+
+            Settle(dialog, waitLonger: true);
+            Save(dialog, folder, $"download-{name}-{theme}.png", report);
+        }
+
+        dialog.Close();
+        Settle(dialog);
+    }
+
     private static void RenderToast(string folder, string theme, SnapshotReport report)
     {
         var toast = MatNotification.Show("Stick fertig", "ubuntu-24.04.1-desktop-amd64.iso auf SanDisk Ultra: Geschrieben und geprüft.");
@@ -373,8 +397,10 @@ internal static class Snapshot
         AccessPolicy.UsePolicyReaderForTests(_ => false);
         DriveService.ListForTests = () => SampleData.Drives;
         ProcessRunner.ForTests = (_, _) => new ProcessResult(0, "", "");
+        CatalogService.FetchForTests = SampleCatalog.Fetch;
         return new Restore(() =>
         {
+            CatalogService.FetchForTests = null;
             ProcessRunner.ForTests = null;
             DriveService.ListForTests = null;
             AccessPolicy.UsePolicyReaderForTests(null);

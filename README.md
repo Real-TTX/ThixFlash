@@ -10,6 +10,7 @@ balenaEtcher, Win32 Disk Imager und dem Raspberry Pi Imager:
 - **Windows-Optionen** wie bei Rufus: TPM-, Secure-Boot- und RAM-Prüfung entfernen, kein Microsoft-Konto erzwingen, lokales Konto anlegen, Region wie dieser Computer, Datenschutzfragen überspringen, keine automatische BitLocker-Verschlüsselung
 - **Windows To Go** (unter Windows): Windows startet vom externen Laufwerk – ein tragbares, bootfähiges Windows auf einer USB-Festplatte oder -SSD
 - **Linux-ISOs** Byte für Byte (der sichere Weg) oder im ISO-Modus als Dateien auf FAT32 – dann mit eigenen Dateien
+- **Images herunterladen:** Windows 11 (PC und Arm) und Windows 10 von der Seite von Microsoft – ThixFlash nimmt das ISO, sobald der Browser es gespeichert hat –, die neuesten Versionen von Ubuntu, Debian, Fedora und Linux Mint direkt von den Distributionen (mit Prüfsumme) und die Systeme für den Raspberry Pi
 - **Raspberry Pi:** Raspberry Pi OS und andere Systeme aus dem Katalog des Raspberry Pi Imagers herunterladen, mit **Einrichtung** beim ersten Start (Rechnername, Benutzer und Passwort, SSH mit Schlüsseln, WLAN, Zeitzone, Tastatur) – per `firstrun.sh` oder cloud-init, passend zum System auf der Karte
 - **Eigene Dateien „injizieren“:** Treiber, Skripte, Konfigurationen kommen nach dem Schreiben mit auf den Stick (bei Raspberry-Pi-Images in die Boot-Partition)
 - **Profile:** ein Stick, wie du ihn immer machst – Image, Schreibweise, Optionen, Einrichtung und Dateien mit einem Klick
@@ -43,7 +44,7 @@ Mit der ThixCloud (MatCloud) sind deine Profile auf jedem PC und Mac gleich.
 
 ### Stick erstellen
 
-Drei Schritte wie bei Rufus: **Image** (wählen, hineinziehen, zuletzt verwendet oder aus dem Raspberry-Pi-Katalog), **Laufwerk**, **Optionen** –
+Drei Schritte wie bei Rufus: **Image** (wählen, hineinziehen, zuletzt verwendet oder „Images herunterladen …“), **Laufwerk**, **Optionen** –
 dann „Schreiben“. ThixFlash schaut in das Image und zeigt nur, was passt:
 
 | Image | Schreibweise | Optionen |
@@ -57,6 +58,23 @@ dann „Schreiben“. ThixFlash schaut in das Image und zeigt nur, was passt:
 Den Stick baut ThixFlash selbst (Partitionstabelle und FAT32 mit [DiscUtils](https://github.com/LTRData/DiscUtils)) – ohne ihn erst einzuhängen,
 auf Windows und macOS gleich und ohne die 32-GB-Grenze von Windows' Formatieren. Eine `install.wim` über 4 GB teilt unter Windows DISM, unter
 macOS `wimlib` (`brew install wimlib`).
+
+### Images herunterladen
+
+„Images herunterladen …“ hat drei Tabs:
+
+- **Windows:** Windows 11 für PCs und für Arm, Windows 10. Microsoft gibt seine Download-Links nur auf der eigenen Seite heraus – ThixFlash öffnet
+  sie im Browser (in der Sprache des Computers), du wählst die Sprache und lädst herunter, ThixFlash nimmt das ISO, sobald der Browser es fertig
+  im Download-Ordner gespeichert hat (Edge, Chrome, Firefox, Safari).
+- **Linux:** Ubuntu (Desktop und Server der zwei neuesten Versionen, die Ubuntu noch pflegt), Debian (Netinstall, Live mit GNOME, KDE Plasma,
+  Xfce, Cinnamon), Fedora (Workstation, KDE Plasma Desktop, Server) und Linux Mint (Cinnamon, MATE, Xfce) – immer die neueste Version, gelesen
+  aus den Quellen der Distributionen selbst. ThixFlash lädt das ISO in den Download-Ordner und prüft es gegen die SHA-256-Prüfsumme der
+  Distribution.
+- **Raspberry Pi:** der Katalog des Raspberry Pi Imagers, mit Prüfsumme und Einrichtung.
+
+| Windows | Linux |
+|---|---|
+| ![Windows 11, Windows 11 für Arm, Windows 10](docs/images/download-windows-light.png) | ![Ubuntu 26.04.1 LTS Desktop und Server, 24.04.3 LTS](docs/images/download-linux-dark.png) |
 
 ### Sicher
 
@@ -102,7 +120,7 @@ Konfigurationsprofil `info.schmoldt.thixflash`:
 - `DisableWriting` verbietet Schreiben und Formatieren (Sichern bleibt).
 - `DisableBackups` verbietet Sicherungen von Laufwerken.
 - `DisableExternalDisks` erlaubt nur Sticks und Karten, keine externen Festplatten.
-- `DisableDownloads` schaltet den Katalog ab.
+- `DisableDownloads` schaltet „Images herunterladen“ ab.
 
 ## Sync mit der ThixCloud
 

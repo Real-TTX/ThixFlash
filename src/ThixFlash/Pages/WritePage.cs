@@ -30,7 +30,7 @@ public sealed class WritePage : UserControl, IFlashPage
     private readonly TextBlock _imageTitle = new() { FontWeight = FontWeight.SemiBold, FontSize = MatTokens.Type.FsLg, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly TextBlock _imageDetails = new() { TextWrapping = TextWrapping.Wrap };
     private readonly Button _chooseImage = PageLayout.Primary("folder-open", "Image wählen …");
-    private readonly Button _catalog = PageLayout.Button("download", "Raspberry Pi OS …");
+    private readonly Button _catalog = PageLayout.Button("download", "Images herunterladen …");
     private readonly ComboBox _recent = new() { MinWidth = 200, PlaceholderText = "Zuletzt verwendet" };
     private readonly ProgressBar _download = new() { Maximum = 1, Height = 6, IsVisible = false, Margin = new Thickness(0, 8, 0, 0) };
     private readonly Button _cancelDownload = PageLayout.Button("x", "Download abbrechen");
@@ -74,6 +74,9 @@ public sealed class WritePage : UserControl, IFlashPage
     private string _expectedSha256 = "";
     private string? _pendingDrive;
     private CancellationTokenSource? _downloading;
+
+    /// <summary>Waiting for the browser's download of an image (Windows from Microsoft's page); choosing an image ends it.</summary>
+    private CancellationTokenSource? _browserWait;
     private bool _filling;
     private int _inspection;
 
@@ -94,7 +97,11 @@ public sealed class WritePage : UserControl, IFlashPage
         _modeHint.Themed("MatText.Muted");
         _download.Themed("MatProgress");
         _cancelDownload.IsVisible = false;
-        _cancelDownload.Click += (_, _) => _downloading?.Cancel();
+        _cancelDownload.Click += (_, _) =>
+        {
+            _downloading?.Cancel();
+            _browserWait?.Cancel();
+        };
 
         // ---- card 1: the image
         _chooseImage.Click += async (_, _) => await ChooseImageAsync();
@@ -307,6 +314,13 @@ public sealed class WritePage : UserControl, IFlashPage
     /// <summary>Takes an image file: looks into it and shows what it is and what can be done with it.</summary>
     public async Task SetImageAsync(string path, string expectedSha256 = "")
     {
+        // an image chosen while the browser downloads: ThixFlash no longer waits for that one
+        if (_browserWait is { } waiting)
+        {
+            _browserWait = null;
+            waiting.Cancel();
+        }
+
         var number = ++_inspection;
         _message.Hide();
         _result.Hide();
@@ -466,9 +480,26 @@ public sealed class WritePage : UserControl, IFlashPage
             return;
         }
 
-        var entry = await CatalogDialog.ChooseAsync(window);
-        if (entry is null)
+        if (await CatalogDialog.ChooseAsync(window) is { } entry)
         {
+            await TakeFromCatalogAsync(entry);
+        }
+    }
+
+    /// <summary>
+    /// Takes an entry of "Images herunterladen": downloads its image and chooses it – or, for a download in the browser (Windows), opens the page
+    /// and waits until the browser has saved the ISO into a download folder.
+    /// </summary>
+    internal async Task TakeFromCatalogAsync(CatalogEntry entry)
+    {
+        if (_downloading is not null || _browserWait is not null)
+        {
+            return;
+        }
+
+        if (entry.IsBrowserDownload)
+        {
+            await WaitForBrowserAsync(entry);
             return;
         }
 
@@ -505,6 +536,55 @@ public sealed class WritePage : UserControl, IFlashPage
             downloading.Dispose();
             _download.IsVisible = _cancelDownload.IsVisible = false;
             _chooseImage.IsEnabled = _catalog.IsEnabled = true;
+        }
+    }
+
+    /// <summary>Opens the page in the browser and takes the ISO once the browser has saved it ("Image wählen …" or a drop end the waiting).</summary>
+    private async Task WaitForBrowserAsync(CatalogEntry entry)
+    {
+        var waiting = _browserWait = new CancellationTokenSource();
+        var since = DateTime.UtcNow;
+        var folder = Path.GetFileName(Path.TrimEndingDirectorySeparator(CatalogService.BrowserFolders()[0]));
+        _download.IsIndeterminate = true;
+        _download.IsVisible = _cancelDownload.IsVisible = true;
+        _catalog.IsEnabled = false;
+        ((IconLabel)_cancelDownload.Content!).Text = "Nicht mehr warten";
+        _imageIcon.Icon = "external";
+        _imageTitle.Text = entry.Name;
+        _imageDetails.Text = $"Die Seite von Microsoft ist im Browser offen: Sprache wählen und das ISO herunterladen. ThixFlash nimmt es, sobald es fertig im Ordner „{folder}“ liegt – oder wähle es selbst mit „Image wählen …“.";
+        UpdateActions();
+        Ui.OpenExternal(entry.PageUrl);
+        string? path = null;
+        try
+        {
+            path = await CatalogService.WaitForBrowserDownloadAsync(entry, since, waiting.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            // "Nicht mehr warten" shows the image of before; a chosen image shows itself
+            if (ReferenceEquals(_browserWait, waiting))
+            {
+                ShowImage();
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_browserWait, waiting))
+            {
+                _browserWait = null;
+            }
+
+            waiting.Dispose();
+            _download.IsIndeterminate = false;
+            _download.IsVisible = _cancelDownload.IsVisible = false;
+            ((IconLabel)_cancelDownload.Content!).Text = "Download abbrechen";
+            _catalog.IsEnabled = true;
+            UpdateActions();
+        }
+
+        if (path is not null)
+        {
+            await SetImageAsync(path);
         }
     }
 
@@ -694,7 +774,7 @@ public sealed class WritePage : UserControl, IFlashPage
     private void UpdateActions()
     {
         var busy = FlashService.IsBusy;
-        _write.IsEnabled = !busy && _image is not null && _drive.SelectedItem is TargetDrive && AccessGuard.CanWrite && _downloading is null;
+        _write.IsEnabled = !busy && _image is not null && _drive.SelectedItem is TargetDrive && AccessGuard.CanWrite && _downloading is null && _browserWait is null;
         _saveProfile.IsEnabled = _image is not null;
         _chooseImage.IsEnabled = !busy && _downloading is null;
         _drive.IsEnabled = !busy;

@@ -479,7 +479,7 @@ public sealed class CoreTests : IDisposable
               ]}
               """
             : """[{"name":"Raspberry Pi OS Lite (32-bit)","url":"https://downloads.raspberrypi.com/lite.img.xz","init_format":"systemd"}]""";
-        var entries = await CatalogService.LoadAsync();
+        var entries = await CatalogService.LoadAsync(CatalogSection.RaspberryPi);
         Assert.Equal(["Raspberry Pi OS (64-bit)", "Raspberry Pi OS (other)", "Misc utility images"], entries.Select(entry => entry.Name));
         var os = entries[0];
         Assert.Equal("2024-11-19-raspios-bookworm-arm64.img.xz", os.FileName);
@@ -489,8 +489,167 @@ public sealed class CoreTests : IDisposable
         Assert.Equal("Raspberry Pi OS Lite (32-bit)", Assert.Single(await CatalogService.LoadFolderAsync(entries[1])).Name);
         Assert.Equal("Bootloader", Assert.Single(entries[2].Children).Name);
 
+        // without network: the list of the last time
+        CatalogService.FetchForTests = _ => throw new HttpRequestException("offline");
+        Assert.Equal(3, (await CatalogService.LoadAsync(CatalogSection.RaspberryPi)).Count);
+        await Assert.ThrowsAsync<BusinessException>(() => CatalogService.LoadFolderAsync(new CatalogEntry { Name = "Neu", ChildrenUrl = "https://downloads.raspberrypi.com/os_list_new.json" }));
+
         AccessPolicy.UsePolicyReaderForTests(name => name == "DisableDownloads");
-        await Assert.ThrowsAsync<BusinessException>(() => CatalogService.LoadAsync());
+        foreach (var section in Enum.GetValues<CatalogSection>())
+        {
+            await Assert.ThrowsAsync<BusinessException>(() => CatalogService.LoadAsync(section));
+        }
+    }
+
+    [Fact]
+    public async Task Linux_comes_in_its_newest_releases_from_the_distributions_with_their_checksums()
+    {
+        CatalogService.FetchForTests = SampleCatalog.Fetch;
+        var distributions = await CatalogService.LoadAsync(CatalogSection.Linux);
+        Assert.Equal(["Ubuntu", "Debian", "Fedora", "Linux Mint"], distributions.Select(entry => entry.Name));
+        Assert.All(distributions, distribution => Assert.True(distribution.IsFolder));
+        async Task<IReadOnlyList<CatalogEntry>> Open(string name) => await CatalogService.LoadFolderAsync(distributions.Single(entry => entry.Name == name));
+
+        // Ubuntu: the two newest releases still supported (25.10 is not), each in its newest point release
+        var ubuntu = await Open("Ubuntu");
+        Assert.Equal(
+            ["Ubuntu 26.04.1 LTS Desktop", "Ubuntu 26.04.1 LTS Server", "Ubuntu 24.04.3 LTS Desktop", "Ubuntu 24.04.3 LTS Server"],
+            ubuntu.Select(entry => entry.Name));
+        Assert.Equal("https://releases.ubuntu.com/resolute/ubuntu-26.04.1-desktop-amd64.iso", ubuntu[0].Url);
+        Assert.Equal("601e30fbf5d97759367c632e2c33630665039b7e2158fd068403da3ccf1bda1f", ubuntu[0].DownloadSha256);
+        Assert.Equal(ubuntu[0].DownloadSha256, ubuntu[0].ImageSha256);
+        Assert.Equal("x64", ubuntu[0].Architecture);
+        Assert.StartsWith("Resolute Raccoon", ubuntu[0].Description);
+
+        // Debian: netinst for PCs and Arm, the live systems with their desktops (not Edu, Mac, Junior or the lists beside the images)
+        var debian = await Open("Debian");
+        Assert.Equal(
+            ["Debian 13.8 Netinstall", "Debian 13.8 Netinstall", "Debian 13.8 Live mit GNOME", "Debian 13.8 Live mit KDE Plasma", "Debian 13.8 Live mit Xfce", "Debian 13.8 Live mit Cinnamon"],
+            debian.Select(entry => entry.Name));
+        Assert.Equal(["x64", "Arm64"], debian.Take(2).Select(entry => entry.Architecture));
+        Assert.Equal("https://cdimage.debian.org/debian-cd/current/arm64/iso-cd/debian-13.8.0-arm64-netinst.iso", debian[1].Url);
+        Assert.Equal("https://cdimage.debian.org/debian-cd/current-live/amd64/iso-hybrid/debian-live-13.8.0-amd64-gnome.iso", debian[2].Url);
+
+        // Fedora: the newest release (not the beta), with its sizes
+        var fedora = await Open("Fedora");
+        Assert.Equal(
+            ["Fedora 45 Workstation", "Fedora 45 Workstation", "Fedora 45 KDE Plasma Desktop", "Fedora 45 KDE Plasma Desktop", "Fedora 45 Server", "Fedora 45 Server"],
+            fedora.Select(entry => entry.Name));
+        Assert.Equal(["x64", "Arm64", "x64", "Arm64", "x64", "Arm64"], fedora.Select(entry => entry.Architecture));
+        Assert.Equal(2925092864, fedora[0].DownloadSize);
+        Assert.EndsWith("Fedora-Server-dvd-x86_64-45-1.4.iso", fedora[4].Url);
+
+        // Linux Mint: the newest release folder of the mirror (22.3 after 22.2 and 22), without the edge image
+        Assert.Equal("22.3", LinuxCatalog.NewestLinuxMint(SampleCatalog.LinuxMintListing));
+        var mint = await Open("Linux Mint");
+        Assert.Equal(["Linux Mint 22.3 Cinnamon", "Linux Mint 22.3 MATE", "Linux Mint 22.3 Xfce"], mint.Select(entry => entry.Name));
+        Assert.Equal("https://mirrors.edge.kernel.org/linuxmint/stable/22.3/linuxmint-22.3-cinnamon-64bit.iso", mint[0].Url);
+
+        Assert.All([.. ubuntu, .. debian, .. fedora, .. mint], entry =>
+        {
+            Assert.False(entry.IsFolder);
+            Assert.Matches("^[0-9a-f]{64}$", entry.DownloadSha256);
+            Assert.EndsWith(".iso", entry.FileName);
+        });
+
+        // without network: the copy of the last time – and a source never reached says so
+        CatalogService.FetchForTests = _ => throw new HttpRequestException("offline");
+        Assert.Equal(4, (await Open("Ubuntu")).Count);
+        Directory.Delete(Path.Combine(AppPaths.DataDirectory, "catalog"), recursive: true);
+        var error = await Assert.ThrowsAsync<BusinessException>(() => Open("Fedora"));
+        Assert.Equal("Fedora ist nicht erreichbar – ist der Computer online?", error.Message);
+    }
+
+    [Fact]
+    public void Versions_are_ordered_by_their_numbers()
+    {
+        var order = LinuxCatalog.VersionOrder.Instance;
+        Assert.True(order.Compare("26.04.1", "26.04") > 0);
+        Assert.True(order.Compare("22.10", "22.3") > 0);
+        Assert.True(order.Compare("22", "21.3") > 0);
+        Assert.Equal(0, order.Compare("22", "22.0"));
+    }
+
+    [Fact]
+    public async Task Windows_comes_from_the_pages_of_Microsoft_and_is_taken_from_the_download_folder_of_the_browser()
+    {
+        var entries = CatalogService.WindowsEntries(new System.Globalization.CultureInfo("de-DE"));
+        Assert.Equal(["Windows 11", "Windows 11 für Arm", "Windows 10"], entries.Select(entry => entry.Name));
+        Assert.All(entries, entry => Assert.True(entry.IsBrowserDownload));
+        Assert.Equal("https://www.microsoft.com/de-de/software-download/windows11", entries[0].PageUrl);
+        Assert.Equal("https://www.microsoft.com/de-de/software-download/windows11arm64", entries[1].PageUrl);
+        Assert.Equal("https://www.microsoft.com/en-us/software-download/windows11", CatalogService.WindowsEntries(System.Globalization.CultureInfo.InvariantCulture)[0].PageUrl);
+        var windows11 = entries[0];
+
+        var downloads = Path.Combine(_data.Folder, "Downloads");
+        Directory.CreateDirectory(downloads);
+        CatalogService.BrowserFoldersForTests = [downloads];
+        CatalogService.BrowserPollInterval = TimeSpan.FromMilliseconds(40);
+
+        // an ISO from before, the Arm one and a download Firefox has not finished (the empty file beside its .part) do not count
+        var old = Path.Combine(downloads, "Win11_24H2_German_x64.iso");
+        File.WriteAllBytes(old, new byte[100]);
+        File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-3));
+        File.WriteAllBytes(Path.Combine(downloads, "Win11_26H2_German_Arm64.iso"), new byte[100]);
+        var target = Path.Combine(downloads, "Win11_26H2_German_x64.iso");
+        File.WriteAllBytes(target, []);
+        File.WriteAllBytes(target + ".part", new byte[50]);
+
+        using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var waiting = CatalogService.WaitForBrowserDownloadAsync(windows11, DateTime.UtcNow, cancel.Token);
+        await Task.Delay(300);
+        Assert.False(waiting.IsCompleted);
+
+        // Firefox has finished: the file is there, its .part gone
+        File.WriteAllBytes(target, new byte[4096]);
+        File.Delete(target + ".part");
+        Assert.Equal(target, await waiting);
+
+        // Chrome / Edge: the name beside a .crdownload is not taken, nor a second "(1)" before it is done
+        var second = Path.Combine(downloads, "Win11_26H2_German_x64 (1).iso");
+        File.WriteAllBytes(second, new byte[10]);
+        File.WriteAllBytes(second + ".crdownload", new byte[10]);
+        File.SetLastWriteTimeUtc(target, DateTime.UtcNow.AddDays(-1));
+        var again = CatalogService.WaitForBrowserDownloadAsync(windows11, DateTime.UtcNow, cancel.Token);
+        await Task.Delay(300);
+        Assert.False(again.IsCompleted);
+        File.Delete(second + ".crdownload");
+        Assert.Equal(second, await again);
+
+        await Assert.ThrowsAsync<BusinessException>(() => CatalogService.WaitForBrowserDownloadAsync(new CatalogEntry { Name = "x", Url = "https://example.com/x.iso" }, DateTime.UtcNow, cancel.Token));
+    }
+
+    [Fact]
+    public async Task A_download_is_checked_against_its_checksum_and_an_intact_one_is_taken_again()
+    {
+        var content = Encoding.ASCII.GetBytes(new string('u', 300_000));
+        var sha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(content));
+        var downloads = 0;
+        CatalogService.DownloadForTests = _ =>
+        {
+            downloads++;
+            return (new MemoryStream(content), content.Length);
+        };
+        SettingsService.Update(settings => settings with { DownloadFolder = Path.Combine(_data.Folder, "Downloads") });
+        var progress = new Progress<(long Done, long Total)>(_ => { });
+
+        var entry = new CatalogEntry { Name = "Ubuntu", Url = "https://releases.ubuntu.com/resolute/ubuntu-26.04.1-desktop-amd64.iso", DownloadSha256 = sha };
+        var path = await CatalogService.DownloadAsync(entry, progress, CancellationToken.None);
+        Assert.Equal(content, File.ReadAllBytes(path));
+        Assert.Equal("ubuntu-26.04.1-desktop-amd64.iso", Path.GetFileName(path));
+
+        // the same file again: its length and checksum are right, it stays
+        Assert.Equal(path, await CatalogService.DownloadAsync(entry, progress, CancellationToken.None));
+        Assert.Equal(2, downloads); // the second only asked for the length
+
+        // a broken download: no file is left
+        var broken = entry with { Url = "https://releases.ubuntu.com/resolute/ubuntu-26.04.1-live-server-amd64.iso", DownloadSha256 = new string('0', 64) };
+        var error = await Assert.ThrowsAsync<BusinessException>(() => CatalogService.DownloadAsync(broken, progress, CancellationToken.None));
+        Assert.Contains("Prüfsumme", error.Message);
+        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*live-server*"));
+
+        // only https
+        await Assert.ThrowsAsync<BusinessException>(() => CatalogService.DownloadAsync(entry with { Url = "http://example.com/a.iso" }, progress, CancellationToken.None));
     }
 
     // ---- Parts ------------------------------------------------------------------------------------------------------------
