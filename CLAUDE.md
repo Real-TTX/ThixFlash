@@ -41,7 +41,7 @@ DESK, TRAY and SETUP. The scaffolding (setup, updates, autostart, tray, self tes
   setup, Windows stick, backup, format), zstd, the token store, COM shortcut, the drives of the machine (only asking), every window. CI runs it.
 - **The MatCloud contract** (`src/ThixFlash.Core/MatCloud/`) is a COPY: never edit it here. Change it in MatCloud and copy it again with
   `node ../MatCloud/tools/contract-copy.js src/ThixFlash.Core`; `UiTests.The_copy_of_the_MatCloud_contract_is_unchanged` holds it. ThixFlash was
-  registered on MatCloud's branch `register-thixflash` (contract 1.14.0, stacked on `register-thixphoto` 1.13.0).
+  registered with contract 1.14.0 (MatCloud main and dev since 2.12.2026).
 - **MatDesktop** (`src/ThixFlash/MatDesktop/`) is a COPY from MatDesign (0.2.0): never edit it here; `UiTests.The_copy_of_MatDesktop_is_unchanged`.
 - Icons: `cd tools && npm install && node render-icons.js` renders `branding/*.svg` into `branding/png` and `src/ThixFlash/Assets`
   (see branding/README.md). The logo is also in MatCloud (`src/MatCloud/wwwroot/img/apps/thixflash*`).
@@ -136,4 +136,4 @@ tests/ThixFlash.Tests  CoreTests, SyncTests, UiTests, PlatformTests; FakeCloud =
   osx-arm64 + osx-x64, `package-macos.sh` → dmg/zip), publish (manifest `thixflash-update.json` with `installer`, rolling releases
   `release-channel` / `nightly-channel`, versioned release `v<version>` on main). GitHub Actions must be enabled for the repository
   (Settings › Actions › General) before the first push builds anything; `gh workflow run desktop.yml --ref dev` works before that.
-- MatCloud knows the app id `flash` since contract 1.14.0 (branch `register-thixflash` in MatCloud, not merged yet).
+- MatCloud knows the app id `flash` since contract 1.14.0 (merged into MatCloud main and dev on 2.12.2026, live on cloud.thixapps.de).
