@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 256 256">
+  <!--
+    ThixFlash tray / menu bar glyph (16-22 px): one colour, no tile - the stick with the bolt cut out of its body. On macOS it is a
+    template image (black + alpha; the menu bar colours it), on Windows the app uses the small icon instead.
+  -->
+  <defs>
+    <mask id="cut">
+      <rect x="0" y="0" width="256" height="256" fill="#FFFFFF"/>
+      <path d="M146 96L96 168H128L112 226L168 146H136L156 96Z" fill="#000000"/>
+    </mask>
+  </defs>
+  <rect x="88" y="10" width="80" height="62" rx="10" fill="#000000" fill-opacity="0.55"/>
+  <rect x="52" y="78" width="152" height="170" rx="32" fill="#000000" mask="url(#cut)"/>
+</svg>

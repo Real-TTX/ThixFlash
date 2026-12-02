@@ -1,0 +1,139 @@
+# CLAUDE.md
+
+Guidance for working in this repository. Keep it in sync with the code: update it whenever architecture, interfaces or conventions change.
+
+## What ThixFlash is
+
+**USB sticks and SD cards for Windows and macOS** – an alternative to Rufus, balenaEtcher, Win32 Disk Imager and the Raspberry Pi Imager, as simple
+as Rufus (desktop app with a window and a tray / menu bar icon): any image onto a stick, card or external disk (`.iso`, `.img`, also packed as xz,
+gz, zip, bzip2, zstd), **Windows installers** as FAT32 sticks with Rufus' **Windows options** (autounattend.xml: no TPM/Secure Boot/RAM check, no
+Microsoft account, local account, regional settings, privacy, BitLocker, licence) and **Windows To Go** (Windows only), **Linux ISOs** byte for byte
+or as files, **Raspberry Pi** systems from the catalog of the Raspberry Pi Imager with the first-boot **setup** (host name, user + SHA-512 crypt
+hash, SSH, Wi-Fi with its WPA key, time zone, keyboard; firstrun.sh or cloud-init by the system on the card), **own files** injected after the
+image, **profiles**, **backups** (Create Image) and **restoring**, the **check** after writing (SHA-256), **formatting**, a **history**.
+**ThixCloud** (MatCloud, the cloud of all Thix apps, sibling repository `../MatCloud`, app id `flash`, the **general sync**, no module of its own)
+keeps the profiles the same on every device. UI language German; code, comments and identifiers English.
+
+Stack: **.NET 10**, C#. Desktop: **Avalonia 11.3** with **MatDesktop** (the desktop toolkit of MatDesign: Fluent in the colours of the tokens,
+title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite), **LTRData.DiscUtils** (FAT, ISO 9660, UDF, ext: reading ISOs, building FAT32
+sticks without mounting, the boot partition of a Pi image, its os-release), **SharpCompress** (xz, bzip2, zstd). The app follows MatDesign's rules
+DESK, TRAY and SETUP. The scaffolding (setup, updates, autostart, tray, self test, snapshots, CI) comes from ThixDock / ThixScribe.
+
+## Build / run / test
+
+- `dotnet build ThixFlash.slnx` – expected: 0 warnings, 0 errors. On Windows the projects target `net10.0-windows10.0.19041.0`, elsewhere
+  `net10.0` (`DesktopTargetFramework` in `Directory.Build.props`).
+- `dotnet test tests/ThixFlash.Tests` – **never a real drive**: the drives are image files in the test's data folder (`TestData.AddDrive`,
+  `DriveService.ListForTests`), every program answers "done" (`ProcessRunner.ForTests`), diskutil answers from the test (`MacDisks.DiskutilForTests`),
+  the catalog from the test (`CatalogService.FetchForTests`). `CoreTests` (images, raw write + check + Pi setup in both styles, Windows stick on GPT
+  and MBR with long names, autounattend.xml and own files, backup in three formats + restore, format, FAT32 of 256 GB, the permission checks, the
+  rules of the forms, profiles, the catalog, SHA-512 crypt and WPA test vectors, WIM header, block cache, worker JSON, diskutil plists), `SyncTests`
+  (two computers against `FakeCloud`: profiles shared, passwords/paths/history never), `UiTests` (the write page and its options, writing from the
+  page, a profile from the page, every page light/dark with the keys, formatting, backup + restore, snapshot, word mark, version, tray, colours, the
+  copies) and `PlatformTests` (setup, autostart, updates). `THIXFLASH_SCREENSHOTS=<folder>` keeps the screenshots. Tests take about 8 minutes.
+- **Snapshots:** `dotnet run --project src/ThixFlash -- --snapshot docs/images` draws every window headless (light, dark, 1x, natural size) with
+  `SampleData` (a Windows 11 ISO with install.wim and editions, a hybrid Ubuntu ISO, a packed Raspberry Pi OS image – small but real files; drives
+  SanDisk Ultra, Generic SD/MMC, Samsung T7; profiles; history) and pinned clock 30.11.2026 14:32, version 1.0.0, computer ANNA-PC: `setup-*`,
+  `main-{write,write-windows,write-windows-options,write-pi,backups,backup,profiles,profile,drives,format,history,settings,writing-settings,cloud,
+  cloud-code,about,folded}`, `toast`, `tray-icon-{windows,macos}`. A new page: add it to `Snapshot.cs` (and `FileNames`) – and look at the pictures.
+  (The exe is a WinExe: its output shows only when redirected to a file.)
+- `ThixFlash.exe --self-test <report>` checks the published (trimmed) program: JSON, SQLite, images, the engine against image files (Pi image with
+  setup, Windows stick, backup, format), zstd, the token store, COM shortcut, the drives of the machine (only asking), every window. CI runs it.
+- **The MatCloud contract** (`src/ThixFlash.Core/MatCloud/`) is a COPY: never edit it here. Change it in MatCloud and copy it again with
+  `node ../MatCloud/tools/contract-copy.js src/ThixFlash.Core`; `UiTests.The_copy_of_the_MatCloud_contract_is_unchanged` holds it. ThixFlash was
+  registered on MatCloud's branch `register-thixflash` (contract 1.14.0, stacked on `register-thixphoto` 1.13.0).
+- **MatDesktop** (`src/ThixFlash/MatDesktop/`) is a COPY from MatDesign (0.2.0): never edit it here; `UiTests.The_copy_of_MatDesktop_is_unchanged`.
+- Icons: `cd tools && npm install && node render-icons.js` renders `branding/*.svg` into `branding/png` and `src/ThixFlash/Assets`
+  (see branding/README.md). The logo is also in MatCloud (`src/MatCloud/wwwroot/img/apps/thixflash*`).
+- `THIXFLASH_DATA_DIR=<folder>` runs an own instance with its own data.
+- `scripts/package-macos.sh` builds `ThixFlash.app` (Dock icon, usage descriptions for Documents/Downloads/removable volumes, ad-hoc signature),
+  the update zip and the dmg.
+
+## Map
+
+```
+src/ThixFlash.Core     (no UI) models, business layer (static classes), the engine, infrastructure, native code
+  MatCloud/            COPY of MatCloud's contract 1.14.0 (CloudApps.Flash, the general sync SyncContract, MatCloudClient, sign-in DTOs, CloudHandoff)
+  Models/              Drives (TargetDrive, DriveVolume, DriveBus, PartitionStyle), Images (ImageInfo, ImageKind, ImageCompression, ImageFlavor,
+                       WriteMode, WindowsEdition), Jobs (FlashJob, JobKind, PartitionScheme, FormatFileSystem, BackupFormat, WindowsSetupOptions,
+                       RaspberryPiOptions (passwords [JsonIgnore]), RaspberryPiJobSetup (hashes), InjectedFile, JobProgress, JobPhase, JobResult),
+                       FlashEntity (+ Profile, ProfileInput, HistoryEntry), Catalog (CatalogEntry), AppSettings (+ CloudSettings), BusinessException
+  Business/            AccessGuard (every drive check: system/internal never, read-only, policies; EnsureJobAllowed = the last check, also in the
+                       worker), DriveService (list + watcher every 2 s / 4 s, Offered = filtered, Eject), ImageService (Inspect, mode names/hints),
+                       FlashService (PrepareWrite/Backup/Format = the checks and the job; RunAsync one at a time, events Started/ProgressChanged/
+                       Finished, Cancel; the Raspberry Pi passwords become hashes here), ProfileService (CRUD; image path + local files in AppSettings,
+                       passwords in SecretService; FileFor: small files embedded), HistoryService (local only, backups), CatalogService (Pi Imager
+                       catalog, download), SampleData, DataEvents, FlashSyncItems, SyncService, SettingsService, SecretService, AccessPolicy,
+                       AutostartService, InstallService, InstallerOptions, UpdateService, MacAppBundle
+  Imaging/             FlashEngine (Raw: unpack + write + SHA-256 + verify + customize; Files: GPT/MBR + FAT32 via DiscUtils over BlockCacheStream,
+                       ISO files (UDF for Windows ISOs, else ISO 9660/Joliet), install.wim > 4 GB split, autounattend.xml, own files, verify per
+                       file; Backup: up to the last partition, img/gz/zip; Format: FAT32 own, exFAT/NTFS by the system), BlockCacheStream (1 MiB
+                       blocks, blank mode for new disks), ImageSource (unpacking + counting), ImageInspector (+ CleanPath, PrefixStream),
+                       PartitionReader (MBR/GPT without DiscUtils' reflection), WimInfo, WimSplitter (DISM / wimlib), WindowsUnattend,
+                       RaspberryPiSetup (+ PiSystem: style by os-release or issue.txt date), Customizer (own files, Pi setup into the boot
+                       partition), ShaCrypt (SHA-512 crypt, WPA key), SystemTools (SystemFormatter, Diskpart, BiosBoot = bootsect, WindowsToGo),
+                       ProgressMeter, Worker (WorkerMessage JSON lines, WorkerHost = "--flash-worker <pipe>", Elevation: in process when allowed,
+                       else runas (UAC) / osascript "with administrator privileges"; Windows pipe CurrentUserOnly, macOS socket in /tmp)
+  Infrastructure/      Disks/ (WindowsNative + WindowsDisks: PhysicalDriveN, IOCTLs, volumes, system disk; MacDisks: diskutil plists; Plist;
+                       DeviceStream: aligned unbuffered I/O; DiskTarget: Windows (lock + dismount volumes, update properties), Mac (unmountDisk,
+                       /dev/rdiskN, eject/mountDisk), File (tests)), FlashStore (SQLite flash.db: Profile (synced) and HistoryEntry (local)),
+                       ProcessRunner, SettingsStore, TokenStore (DPAPI / Keychain), CloudClient, AppPaths, AppInfo, AppClock, Log, ProblemReports
+  Platform/            FileSystemActions, WindowActivation, Windows/ShellLink, Mac/ObjC, Mac/MacTrash
+src/ThixFlash          (Avalonia app)
+  App / Program        start-up, worker mode (Program), setup mode, single instance, tray, sync, drive watcher, notifications when a job ends
+                       (TRAY-04, when the window is not in front), RequestExitAsync (asks while a job runs)
+  MainWindow           MatTitleBar (in the middle the running job with progress, else the drives plugged in), MatNav: Stick erstellen, Sicherungen,
+                       Profile, Laufwerke, Verlauf, Einstellungen; foot: cloud state, version = About; IFlashPage.Refresh (F5)
+  Pages/               WritePage (cards Image | Laufwerk | Optionen with tabs Allgemein | Windows | Raspberry Pi | Eigene Dateien – only those that
+                       apply; drag and drop; recent images; catalog download; profile choice; "Als Profil speichern"), BackupsPage (+ BackupForm;
+                       Wiederherstellen = WritePage with the backup), ProfilesPage (+ ProfileForm: Allgemein | Windows | Raspberry Pi | Eigene Dateien),
+                       DrivesPage (+ FormatForm; "Externe Festplatten anzeigen"), HistoryPage, SettingsPage (Allgemein | Schreiben | Cloud | Updates |
+                       Erweitert), AboutPage
+  Controls/            JobPanel (the card of a running job, one per page, by job kind), OptionEditors (WindowsOptionsEditor, RaspberryPiEditor,
+                       FilesEditor – one code base for page and profile form), ListToolbar, DataTable (+ Pager), PageLayout + FormFields,
+                       ActionBar, IconLabel, InfoBar, FormErrors, StatTile, TilePanel, ChartPaint, DataColors
+  Tray/ Setup/ Dialogs/  TrayIcon (the job with Abbrechen, the drives, Stick erstellen, Laufwerk sichern), ThixFlashSetup, ConfirmDialog,
+                       CatalogDialog, ProblemReportDialog
+  Texts                the German words of the model values
+tests/ThixFlash.Tests  CoreTests, SyncTests, UiTests, PlatformTests; FakeCloud = MatCloud's general sync in memory; TestData = file drives
+```
+
+## Conventions
+
+- **Microsoft C# coding conventions**, file-scoped namespaces, `_camelCase` fields, human-readable names, early returns, little nesting.
+- **Business layer = static classes.** UI never touches FlashStore, a drive, files, registry or HTTP; validation **and permission checks**
+  (AccessGuard, AccessPolicy) live in the business layer. Errors are `BusinessException(message, field)`; forms show them at the `MatFormField`
+  whose `FormErrors.Field` is that field (`PageLayout.ShowError` also switches to its tab).
+- **Safety first:** every job goes through `FlashService.Prepare*` (AccessGuard) and again through `AccessGuard.EnsureJobAllowed` right before the
+  engine runs (in the worker too). The system disk and internal disks are never offered, written or read; a drive whose size changed is refused.
+  Raw device I/O is whole sectors from aligned memory (DeviceStream); the file system code goes through BlockCacheStream.
+- **The app never runs elevated itself:** the worker does one job and ends; it cancels when the pipe closes. Never log passwords, hashes, Wi-Fi keys
+  or tokens. The Raspberry Pi passwords leave the business layer only as SHA-512 crypt and WPA key.
+- **Relational rules** (SQLite): PascalCase tables/columns, key `Id` (64 bit), `CreateDate`, `CreateUserId`, `UpdateDate`, `UpdateUserId`,
+  `UpdateState` (0 deleted, 1 created, 2 updated); `SyncId` is the GUID in the cloud; tombstones until the cloud has them (profiles only).
+- **Sync rules:** general sync of MatCloud, app `flash`; collection `profiles`; last writer wins by UpdatedAt; deletes leave a tombstone. **No secret
+  and no path of this computer goes to the cloud:** Pi passwords in SecretService (DPAPI / Keychain), the image path and local files in
+  `AppSettings.ProfileImages` / `ProfileFiles` (`[JsonIgnore]` on the record); small files (≤ 256 KB, ≤ 1 MB per profile) are embedded and synced.
+  The history (`HistoryEntry`) never leaves the computer.
+- **UI rules:** toolbar above lists (search, filter, sort) – `ListToolbar`; tables with `DataTable` (pagination below when there is more than one
+  page); actions below, left-aligned, positive to negative, delete with a gap (`PageLayout.Delete()`); a list page and one create/update page with
+  delete; tabs for areas of one item; hide what does not apply (the tabs of the write page by image and mode, the edition only for Windows To Go,
+  the BIOS option only for a Windows ISO on MBR under Windows, the Wi-Fi fields only with a Wi-Fi, NTFS only on Windows); cards keep their
+  distance; About from the version bottom left; no command palette. **Chrome colours only from MatDesktop's theme** (`Mat.*` resources,
+  `Themed(...)`); the one value ThixFlash gives is its accent `#A16207`. `UiTests.No_window_writes_a_colour_of_its_own` holds it. Several instances
+  of a page must work.
+- **Platforms:** one code base; differences behind `OperatingSystem.IsWindows()/IsMacOS()`. macOS cannot be checked from Windows: CI builds
+  and tests it, the owner tries it on a Mac. Writing real drives cannot be tested in CI either: the owner tries it with a real stick.
+- Edit text files with the editor tools (UTF-8): Windows PowerShell 5.1 `Get-Content`/`Set-Content` double-encode umlauts.
+
+## Versioning, branches, CI
+
+- `Directory.Build.props` holds major/minor. CI sets `Channel`, `BuildNumber` (GitHub run number), `BuildDate`: release
+  `0.1.42-20261202` (main), nightly `nightly-43-20261202` (dev), local `local-20261202` (everything else).
+- Branches: `main` = release, `dev` = nightly. **Commits are authored by Matthias Schmoldt only – no co-author trailers, no other
+  names, no "generated with" lines.**
+- `.github/workflows/desktop.yml`: Windows (test, publish win-x64 single file = `ThixFlashSetup.exe`, self test), macOS (test, publish
+  osx-arm64 + osx-x64, `package-macos.sh` → dmg/zip), publish (manifest `thixflash-update.json` with `installer`, rolling releases
+  `release-channel` / `nightly-channel`, versioned release `v<version>` on main). GitHub Actions must be enabled for the repository
+  (Settings › Actions › General) before the first push builds anything; `gh workflow run desktop.yml --ref dev` works before that.
+- MatCloud knows the app id `flash` since contract 1.14.0 (branch `register-thixflash` in MatCloud, not merged yet).

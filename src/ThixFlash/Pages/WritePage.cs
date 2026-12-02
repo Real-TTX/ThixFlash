@@ -1,0 +1,771 @@
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Platform.Storage;
+using MatDesktop;
+using ThixFlash.Controls;
+using ThixFlash.Core.Business;
+using ThixFlash.Core.Infrastructure;
+using ThixFlash.Core.Models;
+using ThixFlash.Dialogs;
+
+namespace ThixFlash.Pages;
+
+/// <summary>
+/// "Stick erstellen" – as simple as Rufus, in three cards: the image (a file, dropped onto the page, a recent one or a Raspberry Pi system from
+/// the catalog), the drive, the options (tabs Allgemein | Windows | Raspberry Pi | Dateien – only those that apply to the image), then
+/// "Schreiben". A profile fills everything at once; "Als Profil speichern" keeps it. Restoring a backup is writing its image.
+/// </summary>
+public sealed class WritePage : UserControl, IFlashPage
+{
+    private readonly ComboBox _profile = new() { MinWidth = 220 };
+    private readonly InfoBar _message = new();
+    private readonly InfoBar _result = new();
+
+    // the image
+    private readonly MatIcon _imageIcon = new() { Icon = "image", Size = 30, VerticalAlignment = VerticalAlignment.Top };
+    private readonly TextBlock _imageTitle = new() { FontWeight = FontWeight.SemiBold, FontSize = MatTokens.Type.FsLg, TextTrimming = TextTrimming.CharacterEllipsis };
+    private readonly TextBlock _imageDetails = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly Button _chooseImage = PageLayout.Primary("folder-open", "Image wählen …");
+    private readonly Button _catalog = PageLayout.Button("download", "Raspberry Pi OS …");
+    private readonly ComboBox _recent = new() { MinWidth = 200, PlaceholderText = "Zuletzt verwendet" };
+    private readonly ProgressBar _download = new() { Maximum = 1, Height = 6, IsVisible = false, Margin = new Thickness(0, 8, 0, 0) };
+    private readonly Button _cancelDownload = PageLayout.Button("x", "Download abbrechen");
+    private readonly MatFormField _imageField;
+
+    // the drive
+    private readonly ComboBox _drive = new() { MinWidth = 420, HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly TextBlock _driveHint = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _driveWarning = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly MatFormField _driveField;
+
+    // the options
+    private readonly Border _optionsCard;
+    private readonly TabControl _tabs = new();
+    private readonly TabItem _generalTab;
+    private readonly TabItem _windowsTab;
+    private readonly TabItem _piTab;
+    private readonly TabItem _filesTab;
+    private readonly ComboBox _mode = new() { MinWidth = 340 };
+    private readonly TextBlock _modeHint = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, -4, 0, 10) };
+    private readonly MatFormField _modeField;
+    private readonly ComboBox _scheme = new() { MinWidth = 340, ItemsSource = new[] { Texts.SchemeName(PartitionScheme.Gpt), Texts.SchemeName(PartitionScheme.Mbr) } };
+    private readonly MatFormField _schemeField;
+    private readonly ComboBox _edition = new() { MinWidth = 340 };
+    private readonly MatFormField _editionField;
+    private readonly TextBox _label = FormFields.TextBox("Name des Laufwerks");
+    private readonly MatFormField _labelField;
+    private readonly CheckBox _bios = FormFields.Check("Auch auf älteren PCs mit BIOS starten (Bootsektor, nur unter Windows)");
+    private readonly CheckBox _verify = FormFields.Check("Nach dem Schreiben prüfen");
+    private readonly CheckBox _eject = FormFields.Check("Danach auswerfen");
+    private readonly WindowsOptionsEditor _windows = new();
+    private readonly RaspberryPiEditor _pi = new();
+    private readonly FilesEditor _files = new(forProfile: false);
+
+    private readonly JobPanel _job = new(JobKind.Write);
+    private readonly Button _write = PageLayout.Primary("rocket", "Schreiben");
+    private readonly Button _saveProfile = PageLayout.Button("save", "Als Profil speichern");
+    private readonly ActionBar _actions;
+
+    private ImageInfo? _image;
+    private string _expectedSha256 = "";
+    private string? _pendingDrive;
+    private CancellationTokenSource? _downloading;
+    private bool _filling;
+    private int _inspection;
+
+    public WritePage()
+    {
+        this.Use(BackgroundProperty, "Mat.Surface");
+        AutomationProperties.SetName(_profile, "Profil");
+        AutomationProperties.SetName(_drive, "Laufwerk");
+        AutomationProperties.SetName(_mode, "Schreibweise");
+        AutomationProperties.SetName(_scheme, "Partitionsschema");
+        AutomationProperties.SetName(_edition, "Windows-Edition");
+        AutomationProperties.SetName(_label, "Name des Laufwerks");
+        AutomationProperties.SetName(_recent, "Zuletzt verwendete Images");
+        _imageIcon.Use(MatIcon.ForegroundProperty, "Mat.AccentText");
+        _imageDetails.Themed("MatText.Muted");
+        _driveHint.Themed("MatText.Muted");
+        _driveWarning.Use(TextBlock.ForegroundProperty, "Mat.WarningText");
+        _modeHint.Themed("MatText.Muted");
+        _download.Themed("MatProgress");
+        _cancelDownload.IsVisible = false;
+        _cancelDownload.Click += (_, _) => _downloading?.Cancel();
+
+        // ---- card 1: the image
+        _chooseImage.Click += async (_, _) => await ChooseImageAsync();
+        _catalog.Click += async (_, _) => await ChooseFromCatalogAsync();
+        _catalog.IsVisible = !AccessPolicy.AreDownloadsDisabled;
+        _recent.SelectionChanged += async (_, _) =>
+        {
+            if (!_filling && _recent.SelectedItem is string path)
+            {
+                await SetImageAsync(path);
+            }
+        };
+        var imageText = new StackPanel { Spacing = 3, Children = { _imageTitle, _imageDetails } };
+        var imageRow = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 14, Margin = new Thickness(0, 0, 0, 12) };
+        imageRow.Children.Add(_imageIcon);
+        Grid.SetColumn(imageText, 1);
+        imageRow.Children.Add(imageText);
+        _imageField = FormFields.Field("", new StackPanel
+        {
+            Children =
+            {
+                imageRow,
+                new ActionBar { Children = { _chooseImage, _catalog, _cancelDownload } },
+                _download,
+            },
+        }, "Image");
+        var recentRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 4, 0, 0), Children = { _recent } };
+
+        // ---- card 2: the drive
+        _drive.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<TargetDrive>((drive, _) => drive is null ? new Panel() : DriveRow(drive), supportsRecycling: false);
+        _drive.SelectionChanged += (_, _) =>
+        {
+            UpdateDriveWarning();
+            UpdateActions();
+        };
+        _driveField = FormFields.Field("", _drive, "Drive");
+
+        // ---- card 3: the options
+        _mode.SelectionChanged += (_, _) =>
+        {
+            if (!_filling)
+            {
+                UpdateOptions();
+            }
+        };
+        _scheme.SelectionChanged += (_, _) => UpdateOptions();
+        _modeField = FormFields.Field("Schreibweise", _mode, "Mode");
+        _schemeField = FormFields.Field("Partitionsschema", _scheme, "Scheme", "GPT startet auf jedem PC mit UEFI und jedem Intel-Mac; MBR auch auf alten BIOS-PCs.");
+        _editionField = FormFields.Field("Edition", _edition, "WindowsEdition");
+        _labelField = FormFields.Field("Name des Laufwerks", _label, "VolumeLabel", "Höchstens 11 Zeichen (FAT32).");
+        var general = FormFields.Column(_modeField, _modeHint, _schemeField, _editionField, _labelField, _bios, _verify, _eject);
+        _generalTab = PageLayout.Tab("Allgemein", general, scroll: false);
+        _windowsTab = PageLayout.Tab("Windows", _windows, scroll: false);
+        _piTab = PageLayout.Tab("Raspberry Pi", _pi, scroll: false);
+        _filesTab = PageLayout.Tab("Eigene Dateien", _files, scroll: false);
+        _tabs.ItemsSource = new[] { _generalTab, _windowsTab, _piTab, _filesTab };
+        _optionsCard = Card("3", "Optionen", _tabs);
+        _optionsCard.IsVisible = false;
+
+        // ---- actions
+        _write.Click += async (_, _) => await WriteAsync();
+        _saveProfile.Click += (_, _) => SaveAsProfile();
+        _actions = new ActionBar { Children = { _write, _saveProfile } };
+        _job.Ended += (_, outcome) => ShowOutcome(outcome);
+        _job.Margin = new Thickness(0, 0, 0, 14);
+
+        _profile.SelectionChanged += (_, _) =>
+        {
+            if (!_filling && _profile.SelectedItem is ProfileChoice { Profile: { } profile })
+            {
+                _ = ApplyProfileAsync(profile);
+            }
+        };
+
+        var titleRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        titleRow.Children.Add(new StackPanel
+        {
+            Spacing = 4,
+            Children =
+            {
+                new TextBlock { Text = "Stick erstellen" }.Themed("MatText.PageTitle"),
+                new TextBlock
+                {
+                    Text = "Ein Image auf einen USB-Stick, eine SD-Karte oder ein externes Laufwerk: Windows- und Linux-Installer, Raspberry Pi, jedes .img – auch gepackt.",
+                    TextWrapping = TextWrapping.Wrap,
+                    MaxWidth = 640,
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                }.Themed("MatText.Muted"),
+            },
+        });
+        var profileBox = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Top, Children = { new TextBlock { Text = "Profil" }.Themed("MatText.FieldLabel"), _profile } };
+        Grid.SetColumn(profileBox, 1);
+        titleRow.Children.Add(profileBox);
+
+        var column = new StackPanel
+        {
+            Margin = PageLayout.PageMargin,
+            MaxWidth = 900,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Spacing = 14,
+            Children =
+            {
+                titleRow,
+                _message,
+                Card("1", "Image", new StackPanel { Children = { _imageField, recentRow } }),
+                Card("2", "Laufwerk", new StackPanel { Spacing = 8, Children = { _driveField, _driveHint, _driveWarning } }),
+                _optionsCard,
+                _job,
+                _result,
+                _actions,
+            },
+        };
+        _message.Margin = new Thickness(0);
+        _result.Margin = new Thickness(0);
+        Content = new ScrollViewer { Content = column, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+
+        DragDrop.SetAllowDrop(this, true);
+        AddHandler(DragDrop.DragOverEvent, (_, e) => e.DragEffects = e.DataTransfer.Contains(DataFormat.File) ? DragDropEffects.Copy : DragDropEffects.None);
+        AddHandler(DragDrop.DropEvent, async (_, e) =>
+        {
+            if (e.DataTransfer.TryGetFile()?.TryGetLocalPath() is { } path)
+            {
+                await SetImageAsync(path);
+            }
+        });
+
+        DriveService.Changed += (_, _) => Ui.Post(FillDrives);
+        SettingsService.Changed += (_, _) => Ui.Post(FillDrives);
+        DataEvents.Changed += (_, change) =>
+        {
+            if (change.Kind == EntityKind.Profile)
+            {
+                Ui.Post(FillProfiles);
+            }
+        };
+        FlashService.Started += (_, _) => Ui.Post(UpdateActions);
+        FlashService.Finished += (_, _) => Ui.Post(UpdateActions);
+
+        var settings = SettingsService.Get();
+        _verify.IsChecked = settings.VerifyAfterWriting;
+        _eject.IsChecked = settings.EjectWhenDone;
+        _scheme.SelectedIndex = (int)settings.DefaultScheme;
+        ShowImage();
+        FillProfiles();
+        FillRecent();
+        FillDrives();
+        UpdateActions();
+    }
+
+    // ---- for the window and the tests ---------------------------------------------------------------------------------
+
+    public ImageInfo? Image => _image;
+
+    public ComboBox DriveBox => _drive;
+
+    public ComboBox ModeBox => _mode;
+
+    public ComboBox SchemeBox => _scheme;
+
+    public ComboBox ProfileBox => _profile;
+
+    public TabControl Tabs => _tabs;
+
+    public TabItem WindowsTab => _windowsTab;
+
+    public TabItem RaspberryPiTab => _piTab;
+
+    public TabItem FilesTab => _filesTab;
+
+    public Border OptionsCard => _optionsCard;
+
+    public WindowsOptionsEditor WindowsEditor => _windows;
+
+    public RaspberryPiEditor RaspberryPiEditor => _pi;
+
+    public FilesEditor FilesEditor => _files;
+
+    public CheckBox VerifyCheck => _verify;
+
+    public TextBox LabelBox => _label;
+
+    public Button WriteButton => _write;
+
+    public Button SaveProfileButton => _saveProfile;
+
+    public InfoBar Message => _message;
+
+    public InfoBar Result => _result;
+
+    public JobPanel Job => _job;
+
+    public string DriveHint => _driveHint.Text ?? "";
+
+    public string DriveWarning => _driveWarning.Text ?? "";
+
+    /// <summary>The page was shown (again): the drives are asked for at once.</summary>
+    public void Refresh()
+    {
+        _ = Task.Run(DriveService.Refresh);
+        FillRecent();
+    }
+
+    /// <summary>Chooses a drive when it is there (tray, drives page).</summary>
+    public void SelectDrive(string id)
+    {
+        _pendingDrive = id;
+        FillDrives();
+    }
+
+    /// <summary>Takes an image file: looks into it and shows what it is and what can be done with it.</summary>
+    public async Task SetImageAsync(string path, string expectedSha256 = "")
+    {
+        var number = ++_inspection;
+        _message.Hide();
+        _result.Hide();
+        FormErrors.ShowError(this, null, "");
+        _imageTitle.Text = Path.GetFileName(path);
+        _imageDetails.Text = "Wird untersucht …";
+        try
+        {
+            var image = await ImageService.InspectAsync(path);
+            if (number != _inspection)
+            {
+                return;
+            }
+
+            _image = image;
+            _expectedSha256 = expectedSha256;
+            SettingsService.RememberImage(path);
+            FillRecent();
+        }
+        catch (BusinessException exception)
+        {
+            if (number != _inspection)
+            {
+                return;
+            }
+
+            _image = null;
+            FormErrors.ShowError(this, "Image", exception.Message);
+        }
+
+        ShowImage();
+    }
+
+    /// <summary>Fills everything from a profile (its image when it is on this computer).</summary>
+    public async Task ApplyProfileAsync(Profile profile)
+    {
+        _filling = true;
+        try
+        {
+            _profile.SelectedItem = _profile.ItemsSource?.OfType<ProfileChoice>().FirstOrDefault(choice => choice.Profile?.Id == profile.Id);
+            _scheme.SelectedIndex = (int)profile.Scheme;
+            _label.Text = profile.VolumeLabel;
+            _bios.IsChecked = profile.BiosBoot;
+            _verify.IsChecked = profile.Verify;
+            _eject.IsChecked = profile.Eject;
+            _windows.Load(profile.Windows);
+            _pi.Load(profile.RaspberryPi);
+            _files.Load(ProfileService.FilesOf(profile));
+        }
+        finally
+        {
+            _filling = false;
+        }
+
+        if (profile.ImagePath.Length > 0 && File.Exists(profile.ImagePath))
+        {
+            await SetImageAsync(profile.ImagePath);
+        }
+        else if (profile.ImageName.Length > 0)
+        {
+            _message.Show(profile.ImageUrl.Length > 0
+                ? $"Das Image „{profile.ImageName}“ des Profils ist auf diesem Computer nicht da – lade es unter {profile.ImageUrl} herunter und wähle es."
+                : $"Das Image „{profile.ImageName}“ des Profils ist auf diesem Computer nicht da – bitte wählen.", InfoSeverity.Warning);
+        }
+
+        if (profile.Mode is { } mode && _image is not null && _image.Modes.Contains(mode))
+        {
+            _mode.SelectedIndex = _image.Modes.ToList().IndexOf(mode);
+        }
+
+        UpdateOptions();
+    }
+
+    /// <summary>What the page would send (tests read it).</summary>
+    public WriteRequest ReadRequest() => new()
+    {
+        DriveId = (_drive.SelectedItem as TargetDrive)?.Id ?? "",
+        ImagePath = _image?.Path ?? "",
+        Mode = SelectedMode,
+        Scheme = (PartitionScheme)Math.Max(0, _scheme.SelectedIndex),
+        VolumeLabel = (_label.Text ?? "").Trim(),
+        Verify = _verify.IsChecked == true,
+        Eject = _eject.IsChecked == true,
+        BiosBoot = _bios.IsVisible && _bios.IsChecked == true,
+        Windows = _windowsTab.IsVisible ? _windows.Read() : new WindowsSetupOptions(),
+        WindowsEdition = (_edition.SelectedItem as EditionChoice)?.Edition.Index ?? 1,
+        RaspberryPi = _piTab.IsVisible ? _pi.Read() : new RaspberryPiOptions(),
+        Files = _filesTab.IsVisible ? _files.Files : [],
+        ProfileName = (_profile.SelectedItem as ProfileChoice)?.Profile?.Name ?? "",
+        ExpectedSha256 = _expectedSha256,
+    };
+
+    /// <summary>Checks, asks, writes.</summary>
+    public async Task WriteAsync(bool confirmed = false)
+    {
+        _message.Hide();
+        _result.Hide();
+        FormErrors.ShowError(this, null, "");
+        FlashJob job;
+        try
+        {
+            job = FlashService.PrepareWrite(ReadRequest());
+        }
+        catch (BusinessException exception)
+        {
+            PageLayout.ShowError(this, _tabs, _message, exception);
+            return;
+        }
+
+        var drive = _drive.SelectedItem as TargetDrive;
+        if (!confirmed && !await ConfirmDialog.AskAsync(Ui.WindowOf(this), "Laufwerk überschreiben?",
+                $"Alles auf „{drive?.Name}“ ({Ui.FormatSize(job.DriveSize)}{(drive?.MountPoints is { Length: > 0 } points ? ", " + points : "")}) wird gelöscht und durch „{Path.GetFileName(job.ImagePath)}“ ersetzt.",
+                "Löschen und schreiben", isDestructive: true))
+        {
+            return;
+        }
+
+        try
+        {
+            await FlashService.RunAsync(job);
+        }
+        catch (BusinessException exception)
+        {
+            _message.Show(exception.Message, InfoSeverity.Error);
+        }
+    }
+
+    // ---- the image ----------------------------------------------------------------------------------------------------
+
+    private async Task ChooseImageAsync()
+    {
+        if (TopLevel.GetTopLevel(this)?.StorageProvider is not { } storage)
+        {
+            return;
+        }
+
+        var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Image wählen",
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("Images (ISO, IMG, gepackt)") { Patterns = ImageService.Patterns.ToList() },
+                new FilePickerFileType("Alle Dateien") { Patterns = ["*"] },
+            ],
+        });
+        if (files.FirstOrDefault()?.TryGetLocalPath() is { } path)
+        {
+            await SetImageAsync(path);
+        }
+    }
+
+    private async Task ChooseFromCatalogAsync()
+    {
+        if (Ui.WindowOf(this) is not { } window || _downloading is not null)
+        {
+            return;
+        }
+
+        var entry = await CatalogDialog.ChooseAsync(window);
+        if (entry is null)
+        {
+            return;
+        }
+
+        var downloading = _downloading = new CancellationTokenSource();
+        _download.IsVisible = _cancelDownload.IsVisible = true;
+        _chooseImage.IsEnabled = _catalog.IsEnabled = false;
+        _imageTitle.Text = entry.Name;
+        _imageDetails.Text = "Wird heruntergeladen …";
+        try
+        {
+            var path = await CatalogService.DownloadAsync(entry, new Progress<(long Done, long Total)>(step =>
+            {
+                _download.Value = step.Total > 0 ? (double)step.Done / step.Total : 0;
+                _imageDetails.Text = step.Total > 0 ? $"Wird heruntergeladen … {Ui.FormatSize(step.Done)} von {Ui.FormatSize(step.Total)}" : "Wird heruntergeladen …";
+            }), downloading.Token);
+            await SetImageAsync(path, entry.ImageSha256);
+            if (entry.SupportsSetup && _image?.HasFatPartition == true)
+            {
+                _tabs.SelectedItem = _piTab;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            ShowImage();
+        }
+        catch (BusinessException exception)
+        {
+            ShowImage();
+            FormErrors.ShowError(this, "Image", exception.Message);
+        }
+        finally
+        {
+            _downloading = null;
+            downloading.Dispose();
+            _download.IsVisible = _cancelDownload.IsVisible = false;
+            _chooseImage.IsEnabled = _catalog.IsEnabled = true;
+        }
+    }
+
+    private void ShowImage()
+    {
+        if (_image is not { } image)
+        {
+            _imageIcon.Icon = "image";
+            _imageTitle.Text = "Kein Image gewählt";
+            _imageDetails.Text = "Wähle ein Image oder ziehe es hierher: ISO, IMG, RAW – auch gepackt als .xz, .gz, .zip, .bz2, .zst.";
+            _optionsCard.IsVisible = false;
+            UpdateActions();
+            return;
+        }
+
+        _imageIcon.Icon = Texts.FlavorIcon(image.Flavor);
+        _imageTitle.Text = image.Title.Length > 0 ? image.Title : image.FileName;
+        var parts = new List<string> { image.FileName };
+        parts.Add(image.Kind == ImageKind.Iso ? image.IsHybrid ? "ISO (hybrid)" : "ISO" : "Disk-Image");
+        if (image.Compression != ImageCompression.None)
+        {
+            parts.Add($"gepackt ({Texts.CompressionName(image.Compression)}, {Ui.FormatSize(image.FileSize)})");
+        }
+
+        parts.Add(image.ContentSize is { } size ? Ui.FormatSize(size) : "Größe erst beim Entpacken bekannt");
+        if (image.Kind == ImageKind.Iso)
+        {
+            parts.Add(image.HasEfiBoot && image.HasBiosBoot ? "UEFI + BIOS" : image.HasEfiBoot ? "UEFI" : image.HasBiosBoot ? "BIOS" : "nicht startfähig?");
+        }
+
+        if (image.Editions.Count > 0)
+        {
+            parts.Add(Texts.Count(image.Editions.Count, "Edition", "Editionen"));
+        }
+
+        _imageDetails.Text = string.Join(" · ", parts);
+
+        _filling = true;
+        try
+        {
+            _mode.ItemsSource = image.Modes.Select(ImageService.ModeName).ToList();
+            _mode.SelectedIndex = 0;
+            _edition.ItemsSource = image.Editions.Select(edition => new EditionChoice(edition)).ToList();
+            _edition.SelectedIndex = image.Editions.ToList().FindIndex(edition => edition.Name.Contains("Pro", StringComparison.OrdinalIgnoreCase)) is var pro and >= 0 ? pro : 0;
+            if ((_label.Text ?? "").Length == 0 && image.Label.Length > 0)
+            {
+                _label.Text = Core.Imaging.FlashEngine.VolumeLabel(image.Label, null);
+            }
+        }
+        finally
+        {
+            _filling = false;
+        }
+
+        _windows.IsWindows11 = image.IsWindows11;
+        _optionsCard.IsVisible = true;
+        UpdateOptions();
+    }
+
+    private WriteMode SelectedMode => _image is { } image && _mode.SelectedIndex >= 0 && _mode.SelectedIndex < image.Modes.Count ? image.Modes[_mode.SelectedIndex] : WriteMode.Raw;
+
+    /// <summary>Shows only what applies to the image and the chosen way of writing.</summary>
+    private void UpdateOptions()
+    {
+        if (_image is not { } image)
+        {
+            return;
+        }
+
+        var mode = SelectedMode;
+        var files = mode == WriteMode.Files;
+        var toGo = mode == WriteMode.WindowsToGo;
+        _modeField.IsVisible = image.Modes.Count > 1;
+        _modeHint.Text = ImageService.ModeHint(mode, image);
+        _schemeField.IsVisible = files || toGo;
+        _labelField.IsVisible = files || toGo;
+        _editionField.IsVisible = toGo && image.Editions.Count > 0;
+        _bios.IsVisible = files && image.IsWindows && OperatingSystem.IsWindows() && _scheme.SelectedIndex == (int)PartitionScheme.Mbr;
+        _verify.IsVisible = !toGo;
+        _windowsTab.IsVisible = image.IsWindows && (files || toGo);
+        _piTab.IsVisible = mode == WriteMode.Raw && image.HasFatPartition;
+        _filesTab.IsVisible = files || (mode == WriteMode.Raw && image.HasFatPartition);
+        if (_tabs.SelectedItem is TabItem { IsVisible: false } || _tabs.SelectedItem is null)
+        {
+            _tabs.SelectedItem = _generalTab;
+        }
+
+        UpdateActions();
+    }
+
+    // ---- the drives -----------------------------------------------------------------------------------------------
+
+    private void FillDrives()
+    {
+        var chosen = _pendingDrive ?? (_drive.SelectedItem as TargetDrive)?.Id;
+        var drives = DriveService.Offered;
+        _drive.ItemsSource = drives;
+        var match = drives.FirstOrDefault(drive => drive.Id == chosen) ?? (drives.Count == 1 ? drives[0] : null);
+        _drive.SelectedItem = match;
+        if (match is not null && match.Id == _pendingDrive)
+        {
+            _pendingDrive = null;
+        }
+
+        _drive.PlaceholderText = drives.Count == 0 ? "Kein Laufwerk gefunden" : "Laufwerk wählen";
+        _driveHint.Text = drives.Count == 0 ? Texts.DriveHint(DriveService.HiddenExternalDisks) : "";
+        _driveHint.IsVisible = drives.Count == 0;
+        UpdateDriveWarning();
+        UpdateActions();
+    }
+
+    private void UpdateDriveWarning()
+    {
+        if (_drive.SelectedItem is not TargetDrive drive)
+        {
+            _driveWarning.IsVisible = false;
+            return;
+        }
+
+        _driveWarning.IsVisible = true;
+        _driveWarning.Text = AccessGuard.WhyNotWritable(drive)
+                             ?? $"Alles auf diesem Laufwerk wird gelöscht{(drive.Labels.Length > 0 ? $" (jetzt: {drive.Labels})" : "")}.";
+    }
+
+    private static Control DriveRow(TargetDrive drive)
+    {
+        var icon = new MatIcon { Icon = Texts.DriveIcon(drive), Size = 18, VerticalAlignment = VerticalAlignment.Center };
+        icon.Use(MatIcon.ForegroundProperty, "Mat.AccentText");
+        var details = string.Join(" · ", new[] { Texts.DriveKind(drive), Ui.FormatSize(drive.Size), drive.MountPoints, drive.Labels }.Where(part => part.Length > 0));
+        return new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 10,
+            Children =
+            {
+                icon,
+                new StackPanel
+                {
+                    Spacing = 1,
+                    Children =
+                    {
+                        new TextBlock { Text = drive.Name, FontWeight = FontWeight.SemiBold },
+                        new TextBlock { Text = details, FontSize = MatTokens.Type.FsXs }.Themed("MatText.Muted"),
+                    },
+                },
+            },
+        };
+    }
+
+    // ---- profiles and the rest -------------------------------------------------------------------------------------
+
+    private void FillProfiles()
+    {
+        _filling = true;
+        try
+        {
+            var chosen = (_profile.SelectedItem as ProfileChoice)?.Profile?.Id;
+            var choices = new List<ProfileChoice> { new(null) };
+            choices.AddRange(ProfileService.List().Select(profile => new ProfileChoice(profile)));
+            _profile.ItemsSource = choices;
+            _profile.SelectedItem = choices.FirstOrDefault(choice => choice.Profile?.Id == chosen) ?? choices[0];
+        }
+        finally
+        {
+            _filling = false;
+        }
+    }
+
+    private void FillRecent()
+    {
+        _filling = true;
+        try
+        {
+            var recent = SettingsService.RecentImages();
+            _recent.ItemsSource = recent;
+            _recent.SelectedItem = null;
+            _recent.IsVisible = recent.Count > 0;
+            _recent.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<string>((path, _) =>
+                new TextBlock { Text = path is null ? "" : Path.GetFileName(path), TextTrimming = TextTrimming.CharacterEllipsis }, supportsRecycling: false);
+        }
+        finally
+        {
+            _filling = false;
+        }
+    }
+
+    private void UpdateActions()
+    {
+        var busy = FlashService.IsBusy;
+        _write.IsEnabled = !busy && _image is not null && _drive.SelectedItem is TargetDrive && AccessGuard.CanWrite && _downloading is null;
+        _saveProfile.IsEnabled = _image is not null;
+        _chooseImage.IsEnabled = !busy && _downloading is null;
+        _drive.IsEnabled = !busy;
+        _optionsCard.IsEnabled = !busy;
+        _actions.IsVisible = !_job.IsRunning;
+    }
+
+    private void SaveAsProfile()
+    {
+        var request = ReadRequest();
+        var name = _image is { } image ? (image.Title.Length > 0 ? image.Title : image.FileName) : "Neues Profil";
+        var input = new ProfileInput
+        {
+            Name = name,
+            ImagePath = request.ImagePath,
+            Mode = request.Mode,
+            Scheme = request.Scheme,
+            VolumeLabel = request.VolumeLabel,
+            Verify = request.Verify,
+            Eject = request.Eject,
+            BiosBoot = request.BiosBoot,
+            Windows = request.Windows,
+            RaspberryPi = request.RaspberryPi,
+            LocalFiles = request.Files.Where(file => !file.IsEmbedded).ToList(),
+            EmbeddedFiles = request.Files.Where(file => file.IsEmbedded).ToList(),
+        };
+        if (Ui.WindowOf(this) is MainWindow window)
+        {
+            window.ShowNewProfile(input);
+        }
+    }
+
+    private void ShowOutcome(JobOutcome outcome)
+    {
+        var result = outcome.Result;
+        var text = result.Message + (result.Sha256.Length > 0 ? $"\nSHA-256: {result.Sha256}" : "");
+        _result.Show(result.Success ? $"Fertig: {text}" : result.Cancelled ? text : $"Fehlgeschlagen: {text}",
+            result.Success ? InfoSeverity.Success : result.Cancelled ? InfoSeverity.Warning : InfoSeverity.Error);
+        UpdateActions();
+    }
+
+    /// <summary>A numbered card of the page (UI rule: cards keep their distance).</summary>
+    private static Border Card(string number, string title, Control content)
+    {
+        var badge = new Border
+        {
+            Width = 24,
+            Height = 24,
+            CornerRadius = new CornerRadius(12),
+            Child = new TextBlock { Text = number, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeight.SemiBold },
+        };
+        badge.Use(BackgroundProperty, "Mat.AccentSoft");
+        var header = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 10,
+            Margin = new Thickness(0, 0, 0, 12),
+            Children = { badge, new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center }.Themed("MatText.SectionTitle") },
+        };
+        return new Border { Child = new StackPanel { Children = { header, content } } }.Themed("MatCard");
+    }
+
+    /// <summary>An entry of the profile choice ("Kein Profil" or a profile).</summary>
+    public sealed record ProfileChoice(Profile? Profile)
+    {
+        public override string ToString() => Profile?.Name ?? "Kein Profil";
+    }
+
+    /// <summary>An entry of the edition choice.</summary>
+    public sealed record EditionChoice(WindowsEdition Edition)
+    {
+        public override string ToString() => Edition.Size > 0 ? $"{Edition.Name} ({Ui.FormatSize(Edition.Size)})" : Edition.Name;
+    }
+}
