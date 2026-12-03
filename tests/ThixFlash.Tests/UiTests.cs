@@ -90,7 +90,7 @@ public sealed class UiTests
         dialog.Show();
         Wait(dialog, dialog.LoadAsync());
         Assert.Equal(["windows", "linux", "server", "tools", "raspberrypi"], dialog.SectionIds);
-        Assert.Equal(["Windows 11", "Windows 11 für Arm", "Windows 10"], dialog.ListOf("windows").Entries.Select(entry => entry.Name));
+        Assert.Equal(["Windows 11", "Windows 11 für Arm", "Windows 10", "Windows 11 Enterprise (Testversion)", "Windows Server 2025 (Testversion)", "Windows Server 2022 (Testversion)"], dialog.ListOf("windows").Entries.Select(entry => entry.Name));
         Assert.Equal("Im Browser herunterladen", ChooseText(dialog));
         Assert.False(dialog.VersionRow.IsVisible);
         Save(dialog, "download-windows");

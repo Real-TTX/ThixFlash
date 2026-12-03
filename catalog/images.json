@@ -25,6 +25,27 @@
           "description": "Microsoft pflegt Windows 10 seit Oktober 2025 nicht mehr. Unter Windows zeigt die Seite das Media Creation Tool: dort „ISO-Datei“ wählen und im Download-Ordner speichern.",
           "architecture": "x64",
           "source": { "kind": "browser", "page": "https://www.microsoft.com/{locale}/software-download/windows10ISO", "files": ["Win10_*.iso", "Windows*.iso"] }
+        },
+        {
+          "id": "windows-11-enterprise",
+          "name": "Windows 11 Enterprise (Testversion)",
+          "description": "90 Tage zum Testen. Im Evaluation Center fragt Microsoft vor dem Download nach Name und E-Mail; dann „ISO – Enterprise“ in deiner Sprache wählen.",
+          "architecture": "x64",
+          "source": { "kind": "browser", "page": "https://www.microsoft.com/{locale}/evalcenter/download-windows-11-enterprise", "files": ["*CLIENTENTERPRISEEVAL*x64FRE*.iso"] }
+        },
+        {
+          "id": "windows-server-2025",
+          "name": "Windows Server 2025 (Testversion)",
+          "description": "180 Tage zum Testen, mit Standard und Datacenter. Im Evaluation Center fragt Microsoft vor dem Download nach Name und E-Mail; dann das ISO in deiner Sprache wählen.",
+          "architecture": "x64",
+          "source": { "kind": "browser", "page": "https://www.microsoft.com/{locale}/evalcenter/download-windows-server-2025", "files": ["26100*SERVER*EVAL*.iso", "*Server*2025*.iso"] }
+        },
+        {
+          "id": "windows-server-2022",
+          "name": "Windows Server 2022 (Testversion)",
+          "description": "180 Tage zum Testen, mit Standard und Datacenter. Im Evaluation Center fragt Microsoft vor dem Download nach Name und E-Mail; dann das ISO in deiner Sprache wählen.",
+          "architecture": "x64",
+          "source": { "kind": "browser", "page": "https://www.microsoft.com/{locale}/evalcenter/download-windows-server-2022", "files": ["20348*SERVER*EVAL*.iso", "*Server*2022*.iso"] }
         }
       ]
     },

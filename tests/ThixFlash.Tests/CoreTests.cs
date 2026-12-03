@@ -675,10 +675,13 @@ public sealed class CoreTests : IDisposable
     {
         var sections = CatalogFile.Parse(CatalogFile.Embedded(), new System.Globalization.CultureInfo("de-DE"));
         var entries = sections.Single(section => section.Id == "windows").Entries;
-        Assert.Equal(["Windows 11", "Windows 11 für Arm", "Windows 10"], entries.Select(entry => entry.Name));
+        Assert.Equal(
+            ["Windows 11", "Windows 11 für Arm", "Windows 10", "Windows 11 Enterprise (Testversion)", "Windows Server 2025 (Testversion)", "Windows Server 2022 (Testversion)"],
+            entries.Select(entry => entry.Name));
         Assert.All(entries, entry => Assert.True(entry.IsBrowserDownload));
         Assert.Equal("https://www.microsoft.com/de-de/software-download/windows11", entries[0].PageUrl);
         Assert.Equal("https://www.microsoft.com/de-de/software-download/windows11arm64", entries[1].PageUrl);
+        Assert.Equal("https://www.microsoft.com/de-de/evalcenter/download-windows-server-2025", entries[4].PageUrl);
         Assert.Equal("https://www.microsoft.com/en-us/software-download/windows11",
             CatalogFile.Parse(CatalogFile.Embedded(), System.Globalization.CultureInfo.InvariantCulture)[0].Entries[0].PageUrl);
         var windows11 = entries[0];
@@ -717,6 +720,20 @@ public sealed class CoreTests : IDisposable
         Assert.False(again.IsCompleted);
         File.Delete(second + ".crdownload");
         Assert.Equal(second, await again);
+
+        // the Evaluation Center names its ISOs by build: Server 2025 is 26100, Server 2022 20348 – each entry takes only its own
+        var server2025 = Path.Combine(downloads, "26100.32230.250703-1631.ge_release_svc_refresh_SERVER_EVAL_x64FRE_de-de.iso");
+        File.WriteAllBytes(server2025, new byte[64]);
+        Assert.Equal(server2025, await CatalogService.WaitForBrowserDownloadAsync(entries[4], DateTime.UtcNow, cancel.Token));
+        var server2022 = CatalogService.WaitForBrowserDownloadAsync(entries[5], DateTime.UtcNow, cancel.Token);
+        var enterprise = CatalogService.WaitForBrowserDownloadAsync(entries[3], DateTime.UtcNow, cancel.Token);
+        await Task.Delay(300);
+        Assert.False(server2022.IsCompleted);
+        Assert.False(enterprise.IsCompleted);
+        var client = Path.Combine(downloads, "26100.4349.250607-1500.ge_release_svc_refresh_CLIENTENTERPRISEEVAL_OEMRET_x64FRE_de-de.iso");
+        File.WriteAllBytes(client, new byte[64]);
+        Assert.Equal(client, await enterprise);
+        Assert.False(server2022.IsCompleted);
 
         await Assert.ThrowsAsync<BusinessException>(() => CatalogService.WaitForBrowserDownloadAsync(new CatalogEntry { Name = "x", Url = "https://example.com/x.iso" }, DateTime.UtcNow, cancel.Token));
     }
