@@ -50,6 +50,7 @@ internal static class Texts
         ImageFlavor.WindowsInstaller => "Windows",
         ImageFlavor.Linux => "Linux",
         ImageFlavor.RaspberryPi => "Raspberry Pi",
+        ImageFlavor.Unraid => "Unraid",
         _ => "Image",
     };
 
@@ -58,6 +59,7 @@ internal static class Texts
         ImageFlavor.WindowsInstaller => "monitor",
         ImageFlavor.Linux => "terminal",
         ImageFlavor.RaspberryPi => "server",
+        ImageFlavor.Unraid => "database",
         _ => "image",
     };
 
@@ -141,6 +143,7 @@ internal static class Texts
     public static string ProfileKind(Profile profile) => profile.Flavor switch
     {
         ImageFlavor.RaspberryPi => "Raspberry Pi",
+        ImageFlavor.Unraid => "Unraid",
         ImageFlavor.WindowsInstaller => "Windows",
         ImageFlavor.Linux => "Linux",
         _ => "Image",

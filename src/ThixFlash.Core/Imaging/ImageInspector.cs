@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
 using DiscUtils;
@@ -21,6 +22,11 @@ internal static partial class ImageInspector
     public static ImageInfo Inspect(string path, bool canWindowsToGo)
     {
         var fileSize = new FileInfo(path).Length;
+        if (InspectArchive(path, fileSize) is { } archive)
+        {
+            return archive;
+        }
+
         using var source = ImageSource.Open(path);
         if (source.Compression != ImageCompression.None)
         {
@@ -184,6 +190,45 @@ internal static partial class ImageInspector
         {
             return null;
         }
+    }
+
+    /// <summary>A zip that is not one image but the files of a stick: Unraid (null: some other file).</summary>
+    private static ImageInfo? InspectArchive(string path, long fileSize)
+    {
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16);
+        if (ImageSource.Sniff(file) != ImageCompression.Zip)
+        {
+            return null;
+        }
+
+        file.Position = 0;
+        using var zip = new ZipArchive(file, ZipArchiveMode.Read);
+        if (!UnraidSetup.IsUnraid(zip))
+        {
+            return null;
+        }
+
+        var version = UnraidSetup.VersionOf(zip, Path.GetFileName(path));
+        var files = zip.Entries.Where(entry => !entry.FullName.EndsWith('/')).ToList();
+        var largest = files.MaxBy(entry => entry.Length);
+        var total = files.Sum(entry => entry.Length);
+        return new ImageInfo
+        {
+            Path = path,
+            FileSize = fileSize,
+            ContentSize = total,
+            Kind = ImageKind.Archive,
+            Compression = ImageCompression.Zip,
+            Flavor = ImageFlavor.Unraid,
+            Title = version.Length > 0 ? $"Unraid OS {version}" : "Unraid OS",
+            Label = UnraidSetup.VolumeLabel,
+            HasEfiBoot = true,
+            HasBiosBoot = false,
+            LargestFile = largest is null ? "" : UnraidSetup.Clean(largest.FullName),
+            LargestFileSize = largest?.Length ?? 0,
+            Modes = [WriteMode.Files],
+            RequiredSize = total + total / 20,
+        };
     }
 
     private static ImageInfo InspectPackedDisk(string path, long fileSize, ImageSource source)

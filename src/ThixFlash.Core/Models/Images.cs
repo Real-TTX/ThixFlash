@@ -10,6 +10,9 @@ public enum ImageKind
 
     /// <summary>An optical disc image (.iso): written byte for byte when it is hybrid, or its files onto a FAT32 stick.</summary>
     Iso = 2,
+
+    /// <summary>A zip with the files of a stick (Unraid): its files onto a new FAT32 stick.</summary>
+    Archive = 3,
 }
 
 /// <summary>How an image file is packed.</summary>
@@ -30,6 +33,9 @@ public enum ImageFlavor
     WindowsInstaller = 1,
     Linux = 2,
     RaspberryPi = 3,
+
+    /// <summary>Unraid OS: a zip of files that go onto a FAT32 stick named UNRAID (the stick stays the system disk of the server).</summary>
+    Unraid = 4,
 }
 
 /// <summary>How an image goes onto the drive.</summary>
@@ -38,7 +44,10 @@ public enum WriteMode
     /// <summary>Byte for byte (DD): raw images and hybrid ISOs.</summary>
     Raw = 0,
 
-    /// <summary>The files of the ISO onto a new FAT32 partition (ISO mode): Windows installers, ISOs that are not hybrid; own files can go along.</summary>
+    /// <summary>
+    /// The files of the ISO onto a new FAT32 partition (ISO mode): Windows installers, ISOs that are not hybrid; own files can go along. An archive
+    /// (Unraid) goes so too: its files onto FAT32 "UNRAID" on MBR.
+    /// </summary>
     Files = 1,
 
     /// <summary>A Windows that runs from the drive (Windows To Go): only on Windows, from a Windows installer.</summary>
@@ -105,4 +114,6 @@ public sealed record ImageInfo
     public long RequiredSize { get; init; }
 
     public bool IsWindows => Flavor == ImageFlavor.WindowsInstaller;
+
+    public bool IsUnraid => Flavor == ImageFlavor.Unraid;
 }

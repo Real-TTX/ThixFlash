@@ -67,6 +67,8 @@ public sealed record Profile : FlashEntity
 
     public RaspberryPiOptions RaspberryPi { get; init; } = new();
 
+    public UnraidOptions Unraid { get; init; } = new();
+
     /// <summary>Small files carried in the profile (synced: every device has them).</summary>
     public IReadOnlyList<InjectedFile> EmbeddedFiles { get; init; } = [];
 
@@ -77,6 +79,7 @@ public sealed record Profile : FlashEntity
     /// <summary>The kind of system, for the icon of the list (from the image name and the options).</summary>
     [JsonIgnore]
     public ImageFlavor Flavor => RaspberryPi.IsEnabled ? ImageFlavor.RaspberryPi
+        : !Unraid.IsEmpty || ImageName.Contains("unraid", StringComparison.OrdinalIgnoreCase) ? ImageFlavor.Unraid
         : !Windows.IsEmpty || ImageName.Contains("win", StringComparison.OrdinalIgnoreCase) ? ImageFlavor.WindowsInstaller
         : ImageName.EndsWith(".iso", StringComparison.OrdinalIgnoreCase) ? ImageFlavor.Linux
         : ImageFlavor.Other;
@@ -108,6 +111,8 @@ public sealed record ProfileInput
     public WindowsSetupOptions Windows { get; init; } = new();
 
     public RaspberryPiOptions RaspberryPi { get; init; } = new();
+
+    public UnraidOptions Unraid { get; init; } = new();
 
     public IReadOnlyList<InjectedFile> EmbeddedFiles { get; init; } = [];
 

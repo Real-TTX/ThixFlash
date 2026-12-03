@@ -43,7 +43,7 @@ internal static class Snapshot
     private static readonly string[] ThemedPictures =
     [
         "setup-welcome", "setup-options", "setup-progress", "setup-finish", "setup-update", "setup-uninstall",
-        "main-write", "main-write-windows", "main-write-windows-options", "main-write-pi", "main-backups", "main-backup", "main-profiles", "main-profile",
+        "main-write", "main-write-windows", "main-write-windows-options", "main-write-pi", "main-write-unraid", "main-backups", "main-backup", "main-profiles", "main-profile",
         "main-drives", "main-format", "main-history", "main-settings", "main-writing-settings", "main-cloud", "main-cloud-code", "main-about", "main-folded",
         "download-windows", "download-linux", "download-server", "download-tools", "download-pi", "toast",
     ];
@@ -237,6 +237,16 @@ internal static class Snapshot
         write.Tabs.SelectedItem = write.RaspberryPiTab;
         Settle(window, waitLonger: true);
         Save(window, folder, $"main-write-pi-{theme}.png", report);
+
+        Wait(write.SetImageAsync(SampleData.PathOf(SampleData.UnraidArchive)));
+        write.SelectDrive(SampleData.Drives[0].Id);
+        write.UnraidEditor.Load(new UnraidOptions
+        {
+            ServerName = "Speicher", UseStaticAddress = true, IpAddress = "192.168.178.20", Netmask = "255.255.255.0", Gateway = "192.168.178.1", DnsServer = "192.168.178.1",
+        });
+        write.Tabs.SelectedItem = write.UnraidTab;
+        Settle(window, waitLonger: true);
+        Save(window, folder, $"main-write-unraid-{theme}.png", report);
 
         var piProfile = ProfileService.List().First(profile => profile.RaspberryPi.IsEnabled);
         foreach (var (name, show) in new (string, Action)[]

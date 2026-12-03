@@ -48,6 +48,7 @@ public sealed class WritePage : UserControl, IFlashPage
     private readonly TabItem _generalTab;
     private readonly TabItem _windowsTab;
     private readonly TabItem _piTab;
+    private readonly TabItem _unraidTab;
     private readonly TabItem _filesTab;
     private readonly ComboBox _mode = new() { MinWidth = 340 };
     private readonly TextBlock _modeHint = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, -4, 0, 10) };
@@ -63,6 +64,7 @@ public sealed class WritePage : UserControl, IFlashPage
     private readonly CheckBox _eject = FormFields.Check("Danach auswerfen");
     private readonly WindowsOptionsEditor _windows = new();
     private readonly RaspberryPiEditor _pi = new();
+    private readonly UnraidEditor _unraid = new();
     private readonly FilesEditor _files = new(forProfile: false);
 
     private readonly JobPanel _job = new(JobKind.Write);
@@ -156,8 +158,9 @@ public sealed class WritePage : UserControl, IFlashPage
         _generalTab = PageLayout.Tab("Allgemein", general, scroll: false);
         _windowsTab = PageLayout.Tab("Windows", _windows, scroll: false);
         _piTab = PageLayout.Tab("Raspberry Pi", _pi, scroll: false);
+        _unraidTab = PageLayout.Tab("Unraid", _unraid, scroll: false);
         _filesTab = PageLayout.Tab("Eigene Dateien", _files, scroll: false);
-        _tabs.ItemsSource = new[] { _generalTab, _windowsTab, _piTab, _filesTab };
+        _tabs.ItemsSource = new[] { _generalTab, _windowsTab, _piTab, _unraidTab, _filesTab };
         _optionsCard = Card("3", "Optionen", _tabs);
         _optionsCard.IsVisible = false;
 
@@ -265,9 +268,13 @@ public sealed class WritePage : UserControl, IFlashPage
 
     public TabControl Tabs => _tabs;
 
+    public TabItem GeneralTab => _generalTab;
+
     public TabItem WindowsTab => _windowsTab;
 
     public TabItem RaspberryPiTab => _piTab;
+
+    public TabItem UnraidTab => _unraidTab;
 
     public TabItem FilesTab => _filesTab;
 
@@ -276,6 +283,8 @@ public sealed class WritePage : UserControl, IFlashPage
     public WindowsOptionsEditor WindowsEditor => _windows;
 
     public RaspberryPiEditor RaspberryPiEditor => _pi;
+
+    public UnraidEditor UnraidEditor => _unraid;
 
     public FilesEditor FilesEditor => _files;
 
@@ -368,6 +377,7 @@ public sealed class WritePage : UserControl, IFlashPage
             _eject.IsChecked = profile.Eject;
             _windows.Load(profile.Windows);
             _pi.Load(profile.RaspberryPi);
+            _unraid.Load(profile.Unraid);
             _files.Load(ProfileService.FilesOf(profile));
         }
         finally
@@ -408,6 +418,7 @@ public sealed class WritePage : UserControl, IFlashPage
         Windows = _windowsTab.IsVisible ? _windows.Read() : new WindowsSetupOptions(),
         WindowsEdition = (_edition.SelectedItem as EditionChoice)?.Edition.Index ?? 1,
         RaspberryPi = _piTab.IsVisible ? _pi.Read() : new RaspberryPiOptions(),
+        Unraid = _unraidTab.IsVisible ? _unraid.Read() : new UnraidOptions(),
         Files = _filesTab.IsVisible ? _files.Files : [],
         ProfileName = (_profile.SelectedItem as ProfileChoice)?.Profile?.Name ?? "",
         ExpectedSha256 = _expectedSha256,
@@ -520,6 +531,10 @@ public sealed class WritePage : UserControl, IFlashPage
             {
                 _tabs.SelectedItem = _piTab;
             }
+            else if (_image?.IsUnraid == true)
+            {
+                _tabs.SelectedItem = _unraidTab;
+            }
         }
         catch (OperationCanceledException)
         {
@@ -603,14 +618,23 @@ public sealed class WritePage : UserControl, IFlashPage
         _imageIcon.Icon = Texts.FlavorIcon(image.Flavor);
         _imageTitle.Text = image.Title.Length > 0 ? image.Title : image.FileName;
         var parts = new List<string> { image.FileName };
-        parts.Add(image.Kind == ImageKind.Iso ? image.IsHybrid ? "ISO (hybrid)" : "ISO" : "Disk-Image");
+        parts.Add(image.Kind switch
+        {
+            ImageKind.Iso => image.IsHybrid ? "ISO (hybrid)" : "ISO",
+            ImageKind.Archive => "Dateien im ZIP",
+            _ => "Disk-Image",
+        });
         if (image.Compression != ImageCompression.None)
         {
-            parts.Add($"gepackt ({Texts.CompressionName(image.Compression)}, {Ui.FormatSize(image.FileSize)})");
+            parts.Add(image.Kind == ImageKind.Archive ? Ui.FormatSize(image.FileSize) + " gepackt" : $"gepackt ({Texts.CompressionName(image.Compression)}, {Ui.FormatSize(image.FileSize)})");
         }
 
         parts.Add(image.ContentSize is { } size ? Ui.FormatSize(size) : "Größe erst beim Entpacken bekannt");
-        if (image.Kind == ImageKind.Iso)
+        if (image.Kind == ImageKind.Archive)
+        {
+            parts.Add("UEFI");
+        }
+        else if (image.Kind == ImageKind.Iso)
         {
             parts.Add(image.HasEfiBoot && image.HasBiosBoot ? "UEFI + BIOS" : image.HasEfiBoot ? "UEFI" : image.HasBiosBoot ? "BIOS" : "nicht startfähig?");
         }
@@ -659,13 +683,16 @@ public sealed class WritePage : UserControl, IFlashPage
         var toGo = mode == WriteMode.WindowsToGo;
         _modeField.IsVisible = image.Modes.Count > 1;
         _modeHint.Text = ImageService.ModeHint(mode, image);
-        _schemeField.IsVisible = files || toGo;
-        _labelField.IsVisible = files || toGo;
+
+        // Unraid: always MBR and the name UNRAID (Unraid finds its stick by it)
+        _schemeField.IsVisible = (files || toGo) && !image.IsUnraid;
+        _labelField.IsVisible = (files || toGo) && !image.IsUnraid;
         _editionField.IsVisible = toGo && image.Editions.Count > 0;
         _bios.IsVisible = files && image.IsWindows && OperatingSystem.IsWindows() && _scheme.SelectedIndex == (int)PartitionScheme.Mbr;
         _verify.IsVisible = !toGo;
         _windowsTab.IsVisible = image.IsWindows && (files || toGo);
         _piTab.IsVisible = mode == WriteMode.Raw && image.HasFatPartition;
+        _unraidTab.IsVisible = image.IsUnraid;
         _filesTab.IsVisible = files || (mode == WriteMode.Raw && image.HasFatPartition);
         if (_tabs.SelectedItem is TabItem { IsVisible: false } || _tabs.SelectedItem is null)
         {
@@ -798,6 +825,7 @@ public sealed class WritePage : UserControl, IFlashPage
             BiosBoot = request.BiosBoot,
             Windows = request.Windows,
             RaspberryPi = request.RaspberryPi,
+            Unraid = request.Unraid,
             LocalFiles = request.Files.Where(file => !file.IsEmbedded).ToList(),
             EmbeddedFiles = request.Files.Where(file => file.IsEmbedded).ToList(),
         };

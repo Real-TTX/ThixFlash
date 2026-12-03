@@ -417,7 +417,7 @@ public static class CatalogService
             throw new BusinessException("Die Prüfsumme des Downloads ist nicht erreichbar – ist der Computer online?");
         }
 
-        var sha256 = ImageResolver.ChecksumFor(text, entry.FileName);
+        var sha256 = ImageResolver.ChecksumFor(text, entry.FileName, entry.ChecksumPattern);
         if (sha256.Length == 0)
         {
             Log.Warning($"No checksum of {entry.FileName} in {entry.ChecksumUrl}");

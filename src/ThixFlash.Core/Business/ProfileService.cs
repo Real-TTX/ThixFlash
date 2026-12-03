@@ -84,6 +84,7 @@ public static class ProfileService
         BiosBoot = profile.BiosBoot,
         Windows = profile.Windows,
         RaspberryPi = profile.RaspberryPi,
+        Unraid = profile.Unraid,
         EmbeddedFiles = profile.EmbeddedFiles,
         LocalFiles = profile.LocalFiles,
     };
@@ -162,6 +163,7 @@ public static class ProfileService
 
         FlashService.CheckLocalAccount(input.Windows.LocalAccountName);
         FlashService.CheckRaspberryPi(input.RaspberryPi, requirePasswords: false);
+        var unraid = FlashService.CheckUnraid(input.Unraid) ?? new UnraidOptions();
         var embedded = input.EmbeddedFiles.Sum(file => file.ContentBase64.Length * 3L / 4);
         if (embedded > MaxEmbeddedTotal)
         {
@@ -177,6 +179,7 @@ public static class ProfileService
             ImageUrl = url,
             VolumeLabel = input.VolumeLabel.Trim(),
             Windows = input.Windows with { LocalAccountName = input.Windows.LocalAccountName.Trim(), Locale = "", InputLocale = "", TimeZone = "" },
+            Unraid = unraid,
         };
     }
 
@@ -194,6 +197,7 @@ public static class ProfileService
         BiosBoot = input.BiosBoot,
         Windows = input.Windows,
         RaspberryPi = input.RaspberryPi with { Password = "", WifiPassword = "" },
+        Unraid = input.Unraid,
         EmbeddedFiles = input.EmbeddedFiles,
     };
 

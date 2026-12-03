@@ -40,6 +40,7 @@ internal static partial class FlashEngine
                 JobKind.Format => Format(job, progress, log, cancellationToken),
                 _ => job.Mode switch
                 {
+                    WriteMode.Files when IsArchive(job.ImagePath) => WriteArchive(job, progress, log, cancellationToken),
                     WriteMode.Files => WriteFiles(job, progress, log, cancellationToken),
                     WriteMode.WindowsToGo => WindowsToGo.Run(job, progress, log, cancellationToken),
                     _ => WriteRaw(job, progress, log, cancellationToken),
@@ -286,6 +287,164 @@ internal static partial class FlashEngine
         {
             TryDelete(temp);
         }
+    }
+
+    // ---- Archive (Unraid: the files of a zip onto FAT32 "UNRAID") ------------------------------------------------------
+
+    /// <summary>A zip file (not an ISO): in Files mode the files of an archive (Unraid).</summary>
+    private static bool IsArchive(string path)
+    {
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096);
+        return ImageSource.Sniff(file) == ImageCompression.Zip;
+    }
+
+    private static JobResult WriteArchive(FlashJob job, IProgress<JobProgress> progress, Action<string> log, CancellationToken cancellationToken)
+    {
+        progress.Report(new JobProgress(JobPhase.Preparing, 0, 0, 0, "Archiv wird gelesen …"));
+        using var target = DiskTarget.For(job.DriveId, job.DriveSize);
+        using var zipFile = new FileStream(job.ImagePath, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20);
+        using var zip = new ZipArchive(zipFile, ZipArchiveMode.Read);
+        if (!UnraidSetup.IsUnraid(zip))
+        {
+            return JobResult.Failed("Dieses ZIP-Archiv ist kein Unraid-Release – im ISO-Modus schreibt ThixFlash nur ISOs und Unraid.");
+        }
+
+        var zipHasEfi = UnraidSetup.HasEfiFolder(zip);
+        var files = new List<(ZipArchiveEntry Entry, string Path)>();
+        var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in zip.Entries)
+        {
+            var path = UnraidSetup.Clean(entry.FullName).TrimEnd('/');
+            if (path.Length == 0)
+            {
+                continue;
+            }
+
+            if (!UnraidSetup.IsSafe(path))
+            {
+                return JobResult.Failed($"Das Archiv enthält einen Pfad außerhalb des Sticks („{entry.FullName}“) – ThixFlash schreibt es nicht.");
+            }
+
+            path = UnraidSetup.TargetPath(path, zipHasEfi);
+            if (entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\'))
+            {
+                folders.Add(path);
+                continue;
+            }
+
+            if (entry.Length > FatMaxFileSize)
+            {
+                return JobResult.Failed($"„{path}“ ist größer als 4 GB – FAT32 kann diese Datei nicht aufnehmen.");
+            }
+
+            files.Add((entry, path));
+            for (var slash = path.IndexOf('/'); slash > 0; slash = path.IndexOf('/', slash + 1))
+            {
+                folders.Add(path[..slash]);
+            }
+        }
+
+        var total = files.Sum(file => file.Entry.Length) + Customizer.SizeOf(job.Files);
+        if (total + 64 * MiB > target.Length)
+        {
+            return JobResult.Failed($"Das Laufwerk ist zu klein: es braucht {Bytes(total + 64 * MiB)}, hat aber {Bytes(target.Length)}.");
+        }
+
+        progress.Report(new JobProgress(JobPhase.Unmounting, 0, 0, 0, "Laufwerk wird ausgehängt …"));
+        target.TakeOver(log);
+        var hashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var checksumFiles = new List<(string Path, string Text)>();
+        var patched = new List<string>();
+        using (var device = target.Open(write: true))
+        using (var cache = new BlockCacheStream(device, target.Length, isBlank: true))
+        {
+            progress.Report(new JobProgress(JobPhase.Partitioning, 0, 0, 0, "Partition und FAT32 „UNRAID“ werden angelegt …"));
+            ClearStartAndEnd(cache, target.Length);
+
+            // MBR, as Unraid's USB Creator makes it (make_bootable puts the BIOS boot code into it), FAT32 named UNRAID
+            using var fat = CreateFatVolume(cache, target.Length, target.SectorSize, PartitionScheme.Mbr, UnraidSetup.VolumeLabel, log);
+            foreach (var folder in folders.OrderBy(folder => folder.Length))
+            {
+                fat.CreateDirectory(folder.Replace('/', '\\'));
+            }
+
+            var meter = new ProgressMeter(progress, JobPhase.Copying, total, "Dateien werden kopiert …");
+            long done = 0;
+            foreach (var (entry, path) in files)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                meter.Message = $"Kopiere {path} …";
+                var fatPath = path.Replace('/', '\\');
+                if (path.EndsWith(".sha256", StringComparison.OrdinalIgnoreCase) || path.StartsWith("config/", StringComparison.OrdinalIgnoreCase))
+                {
+                    // small text files: the checksums of the release are kept, the configuration gets the setup
+                    string text;
+                    using (var reader = new StreamReader(entry.Open(), new System.Text.UTF8Encoding(false)))
+                    {
+                        text = reader.ReadToEnd();
+                    }
+
+                    if (path.EndsWith(".sha256", StringComparison.OrdinalIgnoreCase))
+                    {
+                        checksumFiles.Add((path, text));
+                    }
+
+                    if (UnraidSetup.Patch(path, text, job.Unraid) is { } changed)
+                    {
+                        patched.Add(path);
+                        using var content = new MemoryStream(new System.Text.UTF8Encoding(false).GetBytes(changed));
+                        hashes[fatPath] = CopyInto(fat, fatPath, content, _ => { }, cancellationToken);
+                        done += entry.Length;
+                        continue;
+                    }
+                }
+
+                using (var input = entry.Open())
+                {
+                    hashes[fatPath] = CopyInto(fat, fatPath, input, bytes => meter.Report(done + bytes), cancellationToken);
+                }
+
+                done += entry.Length;
+            }
+
+            if (job.Files.Count > 0)
+            {
+                var before = done;
+                done += Customizer.CopyFiles(fat, job.Files, bytes => meter.Report(before + bytes), cancellationToken);
+            }
+
+            meter.Report(total, force: true);
+            progress.Report(new JobProgress(JobPhase.Finishing, 0, 0, 0, "Daten werden auf das Laufwerk geschrieben …"));
+        }
+
+        log($"{files.Count} files of the archive written{(patched.Count > 0 ? ", set up: " + string.Join(", ", patched) : "")}");
+        var broken = UnraidSetup.FirstBroken(checksumFiles.Select(file => (file.Path.Replace('/', '\\'), file.Text)), hashes);
+        if (broken is not null)
+        {
+            target.Release(eject: false, log);
+            return JobResult.Failed($"Das Archiv ist beschädigt: „{broken.Replace('\\', '/')}“ stimmt nicht mit seiner Prüfsumme überein. Bitte neu herunterladen.");
+        }
+
+        if (job.Verify)
+        {
+            var failed = VerifyFiles(target, hashes, progress, cancellationToken);
+            if (failed is not null)
+            {
+                target.Release(eject: false, log);
+                return JobResult.Failed($"Die Prüfung ist fehlgeschlagen: „{failed.Replace('\\', '/')}“ ist auf dem Laufwerk nicht so wie im Archiv. Das Laufwerk ist vermutlich defekt.");
+            }
+        }
+
+        progress.Report(new JobProgress(JobPhase.Finishing, 0, 0, 0, "Laufwerk wird freigegeben …"));
+        target.Release(job.Eject, log);
+        var setupNote = patched.Count > 0 ? " Servername und Netzwerk sind eingetragen." : "";
+        return new JobResult
+        {
+            Success = true,
+            Bytes = total,
+            Message = $"{files.Count} Dateien kopiert{(job.Verify ? " und geprüft" : "")}.{setupNote} Der Stick startet per UEFI; "
+                      + "für einen PC, der nur mit BIOS startet, make_bootable auf dem Stick als Administrator ausführen.",
+        };
     }
 
     /// <summary>A new partition table (GPT or MBR, one partition from 1 MiB on) with a FAT32 volume in it.</summary>

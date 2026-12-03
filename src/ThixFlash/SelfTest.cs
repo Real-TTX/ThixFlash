@@ -88,7 +88,7 @@ internal static class SelfTest
             return Task.FromResult($"{ProfileService.List().Count} profiles");
         });
 
-        await Check("images (ISO 9660, WIM, packed Raspberry Pi image)", () =>
+        await Check("images (ISO 9660, WIM, packed Raspberry Pi image, Unraid zip)", () =>
         {
             var windows = ImageService.Inspect(SampleData.PathOf(SampleData.WindowsIso));
             Ensure(windows is { IsWindows: true, IsWindows11: true, Editions.Count: 3 } && windows.Modes.Contains(WriteMode.Files), "Windows ISO not recognised");
@@ -96,7 +96,9 @@ internal static class SelfTest
             Ensure(linux is { Flavor: ImageFlavor.Linux, IsHybrid: true } && linux.Title.StartsWith("Ubuntu", StringComparison.Ordinal), $"Linux ISO: {linux.Title}");
             var pi = ImageService.Inspect(SampleData.PathOf(SampleData.PiImage));
             Ensure(pi is { Flavor: ImageFlavor.RaspberryPi, HasFatPartition: true, Compression: ImageCompression.Gzip }, "Pi image not recognised");
-            return Task.FromResult($"{windows.Title}, {linux.Title}, {pi.Title}");
+            var unraid = ImageService.Inspect(SampleData.PathOf(SampleData.UnraidArchive));
+            Ensure(unraid is { Flavor: ImageFlavor.Unraid, Kind: ImageKind.Archive, Title: "Unraid OS 7.4.1" }, "Unraid zip not recognised");
+            return Task.FromResult($"{windows.Title}, {linux.Title}, {pi.Title}, {unraid.Title}");
         });
 
         await Check("Images herunterladen (the built-in catalog, every kind of source from the sample catalog, the dialog)", async () =>
@@ -109,7 +111,7 @@ internal static class SelfTest
                 var products = sections.SelectMany(section => Products(section.Entries)).ToList();
                 Ensure(products.Count > 20, $"only {products.Count} products in the catalog");
                 var counts = new List<string>();
-                foreach (var id in new[] { "ubuntu-desktop", "proxmox-ve", "truenas", "opnsense", "shredos", "fedora-workstation", "tails" })
+                foreach (var id in new[] { "ubuntu-desktop", "proxmox-ve", "truenas", "opnsense", "shredos", "fedora-workstation", "tails", "unraid" })
                 {
                     var versions = await CatalogService.VersionsAsync(products.Single(product => product.Id == id));
                     Ensure(versions.Count > 0 && versions.All(version => version.HasChecksum && version.Url.StartsWith("https://", StringComparison.Ordinal)), $"{id}: no versions");
@@ -200,6 +202,27 @@ internal static class SelfTest
             return $"{result.Message} / {backupResult.Message}";
         });
 
+        await Check("engine: Unraid stick (FAT32 UNRAID on MBR, server name and address)", async () =>
+        {
+            var job = FlashService.PrepareWrite(new WriteRequest
+            {
+                DriveId = stick.Id,
+                ImagePath = SampleData.PathOf(SampleData.UnraidArchive),
+                Mode = WriteMode.Files,
+                Verify = true,
+                Unraid = new UnraidOptions { ServerName = "selbsttest", UseStaticAddress = true, IpAddress = "192.168.1.20", Netmask = "255.255.255.0", Gateway = "192.168.1.1", DnsServer = "192.168.1.1" },
+            });
+            var result = await FlashService.RunAsync(job);
+            Ensure(result.Success, result.Message);
+            using var disk = File.OpenRead(stick.Id);
+            var partition = PartitionReader.Read(disk).Single();
+            using var fat = new FatFileSystem(new SubStream(disk, partition.Start, partition.Length));
+            Ensure(fat.VolumeLabel == "UNRAID" && fat.FileExists("bzroot") && fat.FileExists(@"EFI\boot\bootx64.efi"), "stick not as Unraid wants it");
+            using var ident = new StreamReader(fat.OpenFile(@"config\ident.cfg", FileMode.Open, FileAccess.Read));
+            Ensure(ident.ReadToEnd().Contains("NAME=\"selbsttest\"", StringComparison.Ordinal), "server name not set");
+            return result.Message;
+        });
+
         await Check("install options (installer.json, arguments)", () =>
         {
             Ensure(InstallerOptions.Config is { Autostart: not null, DesktopShortcut: not null, AutomaticUpdates: not null }, "installer.json not read");
@@ -254,6 +277,9 @@ internal static class SelfTest
             await window.WritePage.SetImageAsync(SampleData.PathOf(SampleData.PiImage));
             await Settle();
             Ensure(window.WritePage.RaspberryPiTab.IsVisible, "Raspberry Pi tab not shown");
+            await window.WritePage.SetImageAsync(SampleData.PathOf(SampleData.UnraidArchive));
+            await Settle();
+            Ensure(window.WritePage.UnraidTab.IsVisible && !window.WritePage.RaspberryPiTab.IsVisible, "Unraid tab not shown");
             window.ShowBackups(newBackup: true);
             await Settle();
             window.ShowProfiles();

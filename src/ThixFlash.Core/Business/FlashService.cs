@@ -32,6 +32,8 @@ public sealed record WriteRequest
 
     public RaspberryPiOptions RaspberryPi { get; init; } = new();
 
+    public UnraidOptions Unraid { get; init; } = new();
+
     public IReadOnlyList<InjectedFile> Files { get; init; } = [];
 
     public string ProfileName { get; init; } = "";
@@ -98,7 +100,7 @@ public static partial class FlashService
             throw new BusinessException("Dieses Partitionsschema gibt es nicht.", "Scheme");
         }
 
-        var required = request.Mode == WriteMode.Raw ? image.RequiredSize : image.Kind == ImageKind.Iso ? image.RequiredSize : 0;
+        var required = request.Mode == WriteMode.Raw || image.Kind is ImageKind.Iso or ImageKind.Archive ? image.RequiredSize : 0;
         if (required > drive.Size)
         {
             throw new BusinessException($"Das Laufwerk ist zu klein: das Image braucht {FlashEngine.Bytes(required)}, „{drive.Name}“ hat {FlashEngine.Bytes(drive.Size)}.", "Drive");
@@ -145,6 +147,12 @@ public static partial class FlashService
             pi = PrepareRaspberryPi(request.RaspberryPi);
         }
 
+        if (!request.Unraid.IsEmpty && !image.IsUnraid)
+        {
+            throw new BusinessException("Servername und Netzwerk gibt es nur für Unraid.", "Unraid");
+        }
+
+        var unraid = image.IsUnraid ? CheckUnraid(request.Unraid) : null;
         var files = CheckFiles(request.Files);
         if (files.Count > 0 && request.Mode == WriteMode.Raw && !image.HasFatPartition)
         {
@@ -164,14 +172,17 @@ public static partial class FlashService
             DriveSize = drive.Size,
             ImagePath = Path.GetFullPath(request.ImagePath),
             Mode = request.Mode,
-            Scheme = request.Scheme,
-            VolumeLabel = FlashEngine.VolumeLabel(request.VolumeLabel, image.Label),
+
+            // Unraid: MBR and the name UNRAID, as Unraid's USB Creator makes the stick (Unraid finds it by that name)
+            Scheme = image.IsUnraid ? PartitionScheme.Mbr : request.Scheme,
+            VolumeLabel = image.IsUnraid ? UnraidSetup.VolumeLabel : FlashEngine.VolumeLabel(request.VolumeLabel, image.Label),
             Verify = request.Verify,
             Eject = request.Eject,
-            BiosBoot = request.BiosBoot && request.Scheme == PartitionScheme.Mbr && request.Mode == WriteMode.Files,
+            BiosBoot = request.BiosBoot && !image.IsUnraid && request.Scheme == PartitionScheme.Mbr && request.Mode == WriteMode.Files,
             Windows = windows,
             WindowsEdition = request.WindowsEdition,
             RaspberryPi = pi,
+            Unraid = unraid,
             Files = files,
             TempDirectory = Path.Combine(AppPaths.DataDirectory, "temp"),
             ProfileName = request.ProfileName,
@@ -374,6 +385,68 @@ public static partial class FlashService
         {
             throw new BusinessException("Diesen Namen hat Windows schon vergeben.", "LocalAccountName");
         }
+    }
+
+    /// <summary>
+    /// The rules of the Unraid setup (also for a profile): a server name Unraid takes, a fixed address with netmask, gateway in its network and a
+    /// DNS server. Returns the options as they go onto the stick (trimmed; null: nothing to set up).
+    /// </summary>
+    public static UnraidOptions? CheckUnraid(UnraidOptions options)
+    {
+        if (options.IsEmpty)
+        {
+            return null;
+        }
+
+        var name = options.ServerName.Trim();
+        if (name.Length > 0 && !UnraidSetup.IsServerName(name))
+        {
+            throw new BusinessException("Ein Servername hat höchstens 15 Zeichen: Buchstaben, Ziffern, „-“ und „.“ (nicht am Anfang oder Ende).", "ServerName");
+        }
+
+        if (!options.UseStaticAddress)
+        {
+            return new UnraidOptions { ServerName = name };
+        }
+
+        var address = options.IpAddress.Trim();
+        var netmask = options.Netmask.Trim();
+        var gateway = options.Gateway.Trim();
+        var dns = options.DnsServer.Trim();
+        if (!UnraidSetup.IsIpv4(address))
+        {
+            throw new BusinessException("Bitte eine IP-Adresse wie 192.168.1.10 angeben.", "IpAddress");
+        }
+
+        if (!UnraidSetup.IsNetmask(netmask))
+        {
+            throw new BusinessException("Bitte eine Netzmaske wie 255.255.255.0 angeben.", "Netmask");
+        }
+
+        if (!UnraidSetup.IsIpv4(gateway))
+        {
+            throw new BusinessException("Bitte das Gateway angeben – meist der Router, z. B. 192.168.1.1.", "Gateway");
+        }
+
+        if (!SameNetwork(address, gateway, netmask))
+        {
+            throw new BusinessException("Das Gateway liegt nicht im Netz der IP-Adresse (Netzmaske prüfen).", "Gateway");
+        }
+
+        if (!UnraidSetup.IsIpv4(dns))
+        {
+            throw new BusinessException("Bitte einen DNS-Server angeben – meist der Router.", "DnsServer");
+        }
+
+        return new UnraidOptions { ServerName = name, UseStaticAddress = true, IpAddress = address, Netmask = netmask, Gateway = gateway, DnsServer = dns };
+    }
+
+    private static bool SameNetwork(string left, string right, string netmask)
+    {
+        var mask = System.Net.IPAddress.Parse(netmask).GetAddressBytes();
+        var a = System.Net.IPAddress.Parse(left).GetAddressBytes();
+        var b = System.Net.IPAddress.Parse(right).GetAddressBytes();
+        return Enumerable.Range(0, 4).All(index => (a[index] & mask[index]) == (b[index] & mask[index]));
     }
 
     /// <summary>Checks the Raspberry Pi setup and turns the passwords into what goes onto the card (SHA-512 crypt, the WPA key).</summary>

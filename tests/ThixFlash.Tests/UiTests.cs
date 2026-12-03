@@ -63,12 +63,32 @@ public sealed class UiTests
         Assert.False(page.WindowsTab.IsVisible);
         Assert.True(page.RaspberryPiTab.IsVisible);
         Assert.True(page.FilesTab.IsVisible);
+        Assert.False(page.UnraidTab.IsVisible);
         Save(window, "write-pi");
+
+        // Unraid: a tab of its own; MBR and the name UNRAID are fixed, so neither is asked
+        Wait(window, page.SetImageAsync(SampleData.PathOf(SampleData.UnraidArchive)));
+        Assert.True(page.UnraidTab.IsVisible);
+        Assert.False(page.RaspberryPiTab.IsVisible);
+        Assert.False(page.WindowsTab.IsVisible);
+        Assert.True(page.FilesTab.IsVisible);
+        Assert.False(page.ModeBox.IsEffectivelyVisible);
+        Assert.False(page.SchemeBox.IsEffectivelyVisible);
+        Assert.False(page.LabelBox.IsEffectivelyVisible);
+        page.UnraidEditor.NameBox.Text = "Speicher";
+        page.UnraidEditor.StaticCheck.IsChecked = true;
+        page.UnraidEditor.AddressBox.Text = "192.168.178.20";
+        Assert.Equal(new UnraidOptions { ServerName = "Speicher", UseStaticAddress = true, IpAddress = "192.168.178.20" }, page.ReadRequest().Unraid);
+        page.Tabs.SelectedItem = page.UnraidTab;
+        Save(window, "write-unraid");
+        page.Tabs.SelectedItem = page.GeneralTab;
 
         // a hybrid Linux ISO: byte for byte first (no own files), the ISO mode takes them
         Wait(window, page.SetImageAsync(SampleData.PathOf(SampleData.LinuxIso)));
         Assert.Equal(WriteMode.Raw, page.ReadRequest().Mode);
         Assert.False(page.FilesTab.IsVisible);
+        Assert.False(page.UnraidTab.IsVisible);
+        Assert.True(page.ReadRequest().Unraid.IsEmpty);
         page.ModeBox.SelectedIndex = 1;
         Settle(window);
         Assert.Equal(WriteMode.Files, page.ReadRequest().Mode);

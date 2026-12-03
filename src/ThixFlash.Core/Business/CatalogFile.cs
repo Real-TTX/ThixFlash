@@ -143,6 +143,7 @@ internal static class CatalogFile
                 Pattern = Text(source, "pattern"),
                 Download = Text(source, "download"),
                 Checksum = Text(source, "checksum"),
+                ChecksumPattern = Text(source, "checksumPattern"),
                 Distinct = Text(source, "distinct"),
                 Label = Text(source, "label"),
                 ReleasesUrl = releases.ValueKind == JsonValueKind.Object ? Text(releases, "url") : "",
@@ -168,6 +169,8 @@ internal static class CatalogFile
                 DownloadField = Text(source, "download"),
                 Sha256Field = Text(source, "sha256"),
                 SizeField = Text(source, "size"),
+                Checksum = Text(source, "checksum"),
+                ChecksumPattern = Text(source, "checksumPattern"),
             },
             _ => null,
         };

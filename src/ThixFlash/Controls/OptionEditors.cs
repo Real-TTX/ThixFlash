@@ -243,6 +243,86 @@ public sealed class RaspberryPiEditor : StackPanel
 }
 
 /// <summary>
+/// The setup of an Unraid stick (like Unraid's USB Creator): the name of the server and, instead of DHCP, a fixed address. Empty leaves the files
+/// of the release as they are ("Tower", DHCP). One code base for page and profile form.
+/// </summary>
+public sealed class UnraidEditor : StackPanel
+{
+    private readonly TextBox _name = FormFields.TextBox("Tower");
+    private readonly CheckBox _static = FormFields.Check("Feste IP-Adresse statt DHCP");
+    private readonly StackPanel _addressFields = new();
+    private readonly TextBox _address = FormFields.TextBox("z. B. 192.168.1.10");
+    private readonly TextBox _netmask = FormFields.TextBox("255.255.255.0");
+    private readonly TextBox _gateway = FormFields.TextBox("z. B. 192.168.1.1");
+    private readonly TextBox _dns = FormFields.TextBox("z. B. 192.168.1.1");
+
+    public UnraidEditor()
+    {
+        Margin = new Thickness(0, 12, 0, 0);
+        MaxWidth = 680;
+        HorizontalAlignment = HorizontalAlignment.Left;
+        AutomationProperties.SetName(_name, "Servername");
+        AutomationProperties.SetName(_address, "IP-Adresse");
+        AutomationProperties.SetName(_netmask, "Netzmaske");
+        AutomationProperties.SetName(_gateway, "Gateway");
+        AutomationProperties.SetName(_dns, "DNS-Server");
+        _addressFields.Children.AddRange([
+            FormFields.Field("IP-Adresse", _address, "IpAddress"),
+            FormFields.Field("Netzmaske", _netmask, "Netmask"),
+            FormFields.Field("Gateway", _gateway, "Gateway", "Meist der Router."),
+            FormFields.Field("DNS-Server", _dns, "DnsServer", "Meist auch der Router."),
+        ]);
+        _addressFields.Margin = new Thickness(28, 0, 0, 4);
+        _static.IsCheckedChanged += (_, _) => _addressFields.IsVisible = _static.IsChecked == true;
+        Children.Add(new TextBlock
+        {
+            Text = "Wie in Unraids USB Creator: ThixFlash trägt den Namen in config/ident.cfg und die Adresse in config/network.cfg ein. Leer bleibt es bei „Tower“ und DHCP. Die Lizenz gehört zum Stick – nimm einen guten, er bleibt im Server stecken.",
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 10),
+        }.Themed("MatText.Muted"));
+        Children.AddRange([
+            FormFields.Field("Servername", _name, "ServerName", "Unter diesem Namen ist der Server im Netz erreichbar (höchstens 15 Zeichen)."),
+            _static,
+            _addressFields,
+        ]);
+        Load(new UnraidOptions());
+    }
+
+    public TextBox NameBox => _name;
+
+    public CheckBox StaticCheck => _static;
+
+    public TextBox AddressBox => _address;
+
+    public TextBox NetmaskBox => _netmask;
+
+    public TextBox GatewayBox => _gateway;
+
+    public TextBox DnsBox => _dns;
+
+    public void Load(UnraidOptions options)
+    {
+        _name.Text = options.ServerName;
+        _static.IsChecked = options.UseStaticAddress;
+        _address.Text = options.IpAddress;
+        _netmask.Text = options.Netmask.Length > 0 ? options.Netmask : "255.255.255.0";
+        _gateway.Text = options.Gateway;
+        _dns.Text = options.DnsServer;
+        _addressFields.IsVisible = options.UseStaticAddress;
+    }
+
+    public UnraidOptions Read() => new()
+    {
+        ServerName = (_name.Text ?? "").Trim(),
+        UseStaticAddress = _static.IsChecked == true,
+        IpAddress = (_address.Text ?? "").Trim(),
+        Netmask = (_netmask.Text ?? "").Trim(),
+        Gateway = (_gateway.Text ?? "").Trim(),
+        DnsServer = (_dns.Text ?? "").Trim(),
+    };
+}
+
+/// <summary>
 /// Own files that go onto the drive: a list (target on the drive, source, whether the profile carries it) with "Datei hinzufügen …",
 /// "Ordner hinzufügen …" and "Entfernen". The target folder is asked in one field above. One code base for page and profile form.
 /// </summary>

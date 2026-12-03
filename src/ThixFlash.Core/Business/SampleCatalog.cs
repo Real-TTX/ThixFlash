@@ -164,6 +164,20 @@ internal static class SampleCatalog
               {"version":"43","arch":"x86_64","link":"https://download.fedoraproject.org/pub/fedora/linux/releases/43/Workstation/x86_64/iso/Fedora-Workstation-Live-43-1.6.x86_64.iso","variant":"Workstation","subvariant":"Workstation","sha256":"{{Sha(67)}}","size":"2800000000"}
             ]
             """,
+        ["https://releases.unraid.net/usb-creator"] = $$"""
+            {"imager":{"latest_version":"2.0.11.1-unraid.1"},"os_list":[
+              {"name":"Unraid 7.4.1","url":"https://releases.unraid.net/dl/stable/7.4.1/{{Sha(80)}}/unRAIDServer-7.4.1-x86_64.zip?utm_source=usb_creator&utm_medium=app",
+               "extract_size":1261151713,"image_download_size":1261159679,"release_date":"2026-11-20","init_format":"UNRAID","contains_multiple_files":true},
+              {"name":"Unraid 7.4.0","url":"https://releases.unraid.net/dl/stable/7.4.0/{{Sha(81)}}/unRAIDServer-7.4.0-x86_64.zip?utm_source=usb_creator&utm_medium=app",
+               "extract_size":1234462845,"image_download_size":1234470811,"release_date":"2026-11-09","init_format":"UNRAID","contains_multiple_files":true},
+              {"name":"Unraid 7.3.6","url":"https://releases.unraid.net/dl/stable/7.3.6/{{Sha(82)}}/unRAIDServer-7.3.6-x86_64.zip?utm_source=usb_creator&utm_medium=app",
+               "extract_size":1261102785,"image_download_size":1261110751,"release_date":"2026-11-20","init_format":"UNRAID","contains_multiple_files":true}
+            ]}
+            """,
+        ["https://releases.unraid.net/os"] = $$"""
+            {"version":"7.4.1","name":"Unraid 7.4.1","date":"2026-11-20","date0":"2026-11-09","sha256":"{{Sha(83)}}",
+             "changelog":"https://releases.unraid.net/dl/changelog/github/unraid/docs/main/docs/unraid-os/release-notes/7.4.1.md","isEligible":true}
+            """,
         ["https://tails.net/install/v2/Tails/amd64/stable/latest.json"] = $$"""
             {"build_target":"amd64","channel":"stable","installations":[{"installation-paths":[
               {"target-files":[{"sha256":"{{Sha(70)}}","size":1904214016,"url":"https://download.tails.net/tails/stable/tails-amd64-7.18/tails-amd64-7.18.img"}],"type":"img"},

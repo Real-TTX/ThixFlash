@@ -10,8 +10,9 @@ balenaEtcher, Win32 Disk Imager und dem Raspberry Pi Imager:
 - **Windows-Optionen** wie bei Rufus: TPM-, Secure-Boot- und RAM-Prüfung entfernen, kein Microsoft-Konto erzwingen, lokales Konto anlegen, Region wie dieser Computer, Datenschutzfragen überspringen, keine automatische BitLocker-Verschlüsselung
 - **Windows To Go** (unter Windows): Windows startet vom externen Laufwerk – ein tragbares, bootfähiges Windows auf einer USB-Festplatte oder -SSD
 - **Linux-ISOs** Byte für Byte (der sichere Weg) oder im ISO-Modus als Dateien auf FAT32 – dann mit eigenen Dateien
-- **Images herunterladen:** Windows 11 und 10 von der Seite von Microsoft, die neuesten Versionen von Ubuntu, Debian, Fedora, Linux Mint, Kali, Arch und Tails, Proxmox, TrueNAS, OPNsense und Home Assistant, Werkzeuge wie ShredOS (Festplatten sicher löschen), GParted, Clonezilla und Memtest86+ – direkt von den Projekten, mit Prüfsumme, auch ältere Versionen zur Wahl; dazu die Systeme für den Raspberry Pi
+- **Images herunterladen:** Windows 11 und 10 von der Seite von Microsoft, die neuesten Versionen von Ubuntu, Debian, Fedora, Linux Mint, Kali, Arch und Tails, Proxmox, TrueNAS, Unraid, OPNsense und Home Assistant, Werkzeuge wie ShredOS (Festplatten sicher löschen), GParted, Clonezilla und Memtest86+ – direkt von den Projekten, mit Prüfsumme, auch ältere Versionen zur Wahl; dazu die Systeme für den Raspberry Pi
 - **Raspberry Pi:** Raspberry Pi OS und andere Systeme aus dem Katalog des Raspberry Pi Imagers herunterladen, mit **Einrichtung** beim ersten Start (Rechnername, Benutzer und Passwort, SSH mit Schlüsseln, WLAN, Zeitzone, Tastatur) – per `firstrun.sh` oder cloud-init, passend zum System auf der Karte
+- **Unraid:** der Stick, von dem Unraid startet – wie mit Unraids USB Creator: FAT32 „UNRAID“, Servername und feste IP-Adresse vorher eintragen, Start per UEFI
 - **Eigene Dateien „injizieren“:** Treiber, Skripte, Konfigurationen kommen nach dem Schreiben mit auf den Stick (bei Raspberry-Pi-Images in die Boot-Partition)
 - **Profile:** ein Stick, wie du ihn immer machst – Image, Schreibweise, Optionen, Einrichtung und Dateien mit einem Klick
 - **Sichern und Wiederherstellen** (Create Image / Restore): ein Stick oder eine Karte als `.img`, `.img.gz` oder `.zip` – nur bis zum Ende der letzten Partition, wenn gewünscht
@@ -53,6 +54,7 @@ dann „Schreiben“. ThixFlash schaut in das Image und zeigt nur, was passt:
 | Linux-ISO (hybrid) | Byte für Byte (empfohlen) oder ISO-Modus | eigene Dateien im ISO-Modus |
 | Linux-ISO (nicht hybrid) | ISO-Modus | eigene Dateien |
 | Raspberry-Pi-Image | Byte für Byte | Raspberry-Pi-Einrichtung, eigene Dateien in die Boot-Partition |
+| Unraid-Release (ZIP) | Dateien auf FAT32 „UNRAID“ (MBR) | Servername, feste IP-Adresse, eigene Dateien (z. B. der Lizenzschlüssel nach config) |
 | anderes `.img` | Byte für Byte | eigene Dateien, wenn es eine FAT-Partition hat |
 
 Den Stick baut ThixFlash selbst (Partitionstabelle und FAT32 mit [DiscUtils](https://github.com/LTRData/DiscUtils)) – ohne ihn erst einzuhängen,
@@ -68,7 +70,7 @@ Projekten, mit Prüfsumme. Bei vielen Images stehen auch ältere Versionen zur W
 |---|---|
 | **Windows** | Windows 11 für PCs und für Arm, Windows 10 – auf der Seite von Microsoft im Browser (Microsoft gibt seine Download-Links nur dort heraus); ThixFlash nimmt das ISO, sobald der Browser es fertig im Download-Ordner gespeichert hat |
 | **Linux** | Ubuntu Desktop und Server (die zwei neuesten gepflegten Versionen), Debian (Netinstall, Live mit GNOME, KDE Plasma, Xfce, Cinnamon), Fedora (Workstation, KDE Plasma, Server), Linux Mint, Kali Linux, Arch Linux, Tails |
-| **Server & NAS** | Proxmox VE, Proxmox Backup Server, TrueNAS Community Edition, OPNsense, Home Assistant OS |
+| **Server & NAS** | Proxmox VE, Proxmox Backup Server, TrueNAS Community Edition, Unraid OS, OPNsense, Home Assistant OS |
 | **Werkzeuge** | ShredOS (Festplatten sicher löschen), GParted Live, Clonezilla Live, Rescuezilla, SystemRescue, Memtest86+ |
 | **Raspberry Pi** | der Katalog des Raspberry Pi Imagers, mit Einrichtung |
 
@@ -177,4 +179,5 @@ dotnet run --project src/ThixFlash
 - Windows: Setup und Exe sind nicht signiert. SmartScreen kann beim ersten Start nachfragen.
 - Den BIOS-Bootsektor eines Windows-Sticks (MBR) schreibt ThixFlash nur unter Windows (mit `bootsect` aus dem ISO); per UEFI startet jeder Stick.
 - Windows To Go braucht ein schnelles Laufwerk ab 32 GB und läuft nur unter Windows (DISM, bcdboot).
+- Ein Unraid-Stick startet per UEFI. Für einen PC, der nur mit BIOS startet, danach `make_bootable` auf dem Stick als Administrator ausführen – ThixFlash führt keine Programme aus einem Download aus (Unraids USB Creator auch nicht).
 - Linux-ISOs, die nicht hybrid sind und keinen UEFI-Start haben, starten im ISO-Modus nicht auf alten BIOS-PCs (ThixFlash installiert kein syslinux).

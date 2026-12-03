@@ -31,8 +31,14 @@ public sealed record ImageSourceSpec
     /// <summary>text: the address of the download (template; default: the folder of <see cref="Url"/> + {file}).</summary>
     public string Download { get; init; } = "";
 
-    /// <summary>text: the address of the checksum when the text has none (template; read right before the download).</summary>
+    /// <summary>text, json: the address of the checksum when the source has none (template; read right before the download).</summary>
     public string Checksum { get; init; } = "";
+
+    /// <summary>
+    /// text, json: how the SHA-256 is found in the text of <see cref="Checksum"/> – an expression with the group sha256 whose {values} are filled in
+    /// (escaped); empty: a checksum file (the line that names the file, or its only hash).
+    /// </summary>
+    public string ChecksumPattern { get; init; } = "";
 
     /// <summary>text: only the newest version per value of this group (the newest point release of each release, …).</summary>
     public string Distinct { get; init; } = "";
@@ -128,6 +134,9 @@ public sealed record CatalogEntry
 
     /// <summary>Where the SHA-256 of the download is, when the source does not name it with the version (read right before the download).</summary>
     public string ChecksumUrl { get; init; } = "";
+
+    /// <summary>The expression that finds the SHA-256 of this version in the text of <see cref="ChecksumUrl"/> (group sha256); empty: a checksum file.</summary>
+    public string ChecksumPattern { get; init; } = "";
 
     /// <summary>SHA-256 of the unpacked image (hex): checked while it is written.</summary>
     public string ImageSha256 { get; init; } = "";

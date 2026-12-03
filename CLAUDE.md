@@ -9,11 +9,14 @@ as Rufus (desktop app with a window and a tray / menu bar icon): any image onto 
 gz, zip, bzip2, zstd), **Windows installers** as FAT32 sticks with Rufus' **Windows options** (autounattend.xml: no TPM/Secure Boot/RAM check, no
 Microsoft account, local account, regional settings, privacy, BitLocker, licence) and **Windows To Go** (Windows only), **Linux ISOs** byte for byte
 or as files, **Raspberry Pi** systems from the catalog of the Raspberry Pi Imager with the first-boot **setup** (host name, user + SHA-512 crypt
-hash, SSH, Wi-Fi with its WPA key, time zone, keyboard; firstrun.sh or cloud-init by the system on the card), **own files** injected after the
+hash, SSH, Wi-Fi with its WPA key, time zone, keyboard; firstrun.sh or cloud-init by the system on the card), **Unraid** sticks as Unraid's USB
+Creator makes them (the files of the release zip on FAT32 "UNRAID", MBR, server name and fixed address in config/; UEFI start – ThixFlash runs no
+make_bootable and no program out of a download, the person runs make_bootable for a BIOS), **own files** injected after the
 image, **profiles**, **backups** (Create Image) and **restoring**, the **check** after writing (SHA-256), **formatting**, a **history**, and
 **"Images herunterladen"** from **`catalog/images.json`** (tabs Windows | Linux | Server & NAS | Werkzeuge | Raspberry Pi; the format in
 catalog/README.md): the catalog names no versions, only WHERE they are (kinds `text` = regex over a checksum file or listing, optionally first
-over the releases; `github`; `json`; `browser`; `raspberrypi`) – the app reads the newest (and older, `versions: n`) every time, with their
+over the releases; `github`; `json`; `browser`; `raspberrypi` – text and json may read the checksum elsewhere, `checksum` + `checksumPattern`)
+– the app reads the newest (and older, `versions: n`) every time, with their
 SHA-256. The app reads the catalog of its branch on GitHub (release main, nightly dev), cached; the file is also built in (EmbeddedResource) for no
 network, a broken or newer-format file; an unknown kind of source is left out. Windows 11/10 on Microsoft's page in the browser – ThixFlash takes
 the ISO from the download folder.
@@ -36,19 +39,21 @@ DESK, TRAY and SETUP. The scaffolding (setup, updates, autostart, tray, self tes
   the catalogs from the test (`CatalogService.FetchForTests` – `SampleCatalog.Fetch` has excerpts of every source –, `DownloadForTests`,
   `BrowserFoldersForTests`). `CoreTests` (images, raw write + check + Pi setup in both styles, Windows stick on GPT
   and MBR with long names, autounattend.xml and own files, backup in three formats + restore, format, FAT32 of 256 GB, the permission checks, the
-  rules of the forms, profiles, the catalog (tabs, built-in copy, every kind of source, checksum files, Windows + the browser's download folder, the checked download, the cache without
+  rules of the forms, the Unraid stick (UNRAID on MBR, setup in config/, EFI- → EFI, the release's own .sha256 files, a broken release refused)
+  and its rules, profiles, the catalog (tabs, built-in copy, every kind of source, checksum files and checksumPattern, Windows + the browser's download folder, the checked download, the cache without
   network), SHA-512 crypt and WPA test vectors, WIM header, block cache, worker JSON, diskutil plists), `SyncTests`
   (two computers against `FakeCloud`: profiles shared, passwords/paths/history never), `UiTests` (the write page and its options, writing from the
   page, "Images herunterladen" and Windows from the browser, a profile from the page, every page light/dark with the keys, formatting, backup +
   restore, snapshot, word mark, version, tray, colours, the copies) and `PlatformTests` (setup, autostart, updates). `THIXFLASH_SCREENSHOTS=<folder>` keeps the screenshots. Tests take about 2 minutes. `THIXFLASH_LIVE_CATALOG=1` lets `Live_every_product_of_the_catalog_finds_its_versions_at_its_source` read every source of catalog/images.json for real (no image downloaded) – run it after changing the catalog.
 - **Snapshots:** `dotnet run --project src/ThixFlash -- --snapshot docs/images` draws every window headless (light, dark, 1x, natural size) with
-  `SampleData` (a Windows 11 ISO with install.wim and editions, a hybrid Ubuntu ISO, a packed Raspberry Pi OS image – small but real files; drives
+  `SampleData` (a Windows 11 ISO with install.wim and editions, a hybrid Ubuntu ISO, a packed Raspberry Pi OS image, an Unraid 7.4.1 zip – small
+  but real files; drives
   SanDisk Ultra, Generic SD/MMC, Samsung T7; profiles; history) and pinned clock 30.11.2026 14:32, version 1.0.0, computer ANNA-PC: `setup-*`,
-  `main-{write,write-windows,write-windows-options,write-pi,backups,backup,profiles,profile,drives,format,history,settings,writing-settings,cloud,
+  `main-{write,write-windows,write-windows-options,write-pi,write-unraid,backups,backup,profiles,profile,drives,format,history,settings,writing-settings,cloud,
   cloud-code,about,folded}`, `download-{windows,linux,server,tools,pi}` (the dialog from `SampleCatalog`, no network, with the versions of Ubuntu Desktop, Proxmox VE, ShredOS), `toast`, `tray-icon-{windows,macos}`. A new page: add it to `Snapshot.cs` (and `FileNames`) – and look at the pictures.
   (The exe is a WinExe: its output shows only when redirected to a file.)
 - `ThixFlash.exe --self-test <report>` checks the published (trimmed) program: JSON, SQLite, images, the catalogs of "Images herunterladen" (SampleCatalog) with the dialog, the engine against image files (Pi image with
-  setup, Windows stick, backup, format), zstd, the token store, COM shortcut, the drives of the machine (only asking), every window. CI runs it.
+  setup, Windows stick, Unraid stick, backup, format), zstd, the token store, COM shortcut, the drives of the machine (only asking), every window. CI runs it.
 - **The MatCloud contract** (`src/ThixFlash.Core/MatCloud/`) is a COPY: never edit it here. Change it in MatCloud and copy it again with
   `node ../MatCloud/tools/contract-copy.js src/ThixFlash.Core`; `UiTests.The_copy_of_the_MatCloud_contract_is_unchanged` holds it. ThixFlash was
   registered with contract 1.14.0 (MatCloud main and dev since 2.12.2026).
@@ -64,9 +69,9 @@ DESK, TRAY and SETUP. The scaffolding (setup, updates, autostart, tray, self tes
 ```
 src/ThixFlash.Core     (no UI) models, business layer (static classes), the engine, infrastructure, native code
   MatCloud/            COPY of MatCloud's contract 1.14.0 (CloudApps.Flash, the general sync SyncContract, MatCloudClient, sign-in DTOs, CloudHandoff)
-  Models/              Drives (TargetDrive, DriveVolume, DriveBus, PartitionStyle), Images (ImageInfo, ImageKind, ImageCompression, ImageFlavor,
+  Models/              Drives (TargetDrive, DriveVolume, DriveBus, PartitionStyle), Images (ImageInfo, ImageKind (+ Archive = Unraid zip), ImageCompression, ImageFlavor (+ Unraid),
                        WriteMode, WindowsEdition), Jobs (FlashJob, JobKind, PartitionScheme, FormatFileSystem, BackupFormat, WindowsSetupOptions,
-                       RaspberryPiOptions (passwords [JsonIgnore]), RaspberryPiJobSetup (hashes), InjectedFile, JobProgress, JobPhase, JobResult),
+                       RaspberryPiOptions (passwords [JsonIgnore]), RaspberryPiJobSetup (hashes), UnraidOptions, InjectedFile, JobProgress, JobPhase, JobResult),
                        FlashEntity (+ Profile, ProfileInput, HistoryEntry), Catalog (CatalogSection = a tab, ImageSourceSpec = a "source",
                        CatalogEntry: folder, product (Source, VersionCount), resolved version (Version, IsNewest, ChecksumUrl), Pi Imager entry,
                        or browser download with PageUrl + BrowserFilePatterns), AppSettings (+ CloudSettings), BusinessException
@@ -84,10 +89,12 @@ src/ThixFlash.Core     (no UI) models, business layer (static classes), the engi
                        AutostartService, InstallService, InstallerOptions, UpdateService, MacAppBundle
   Imaging/             FlashEngine (Raw: unpack + write + SHA-256 + verify + customize; Files: GPT/MBR + FAT32 via DiscUtils over BlockCacheStream,
                        ISO files (UDF for Windows ISOs, else ISO 9660/Joliet), install.wim > 4 GB split, autounattend.xml, own files, verify per
-                       file; Backup: up to the last partition, img/gz/zip; Format: FAT32 own, exFAT/NTFS by the system), BlockCacheStream (1 MiB
+                       file; Archive (Files mode of a zip): an Unraid release onto FAT32 "UNRAID" on MBR, its .sha256 files checked;
+                       Backup: up to the last partition, img/gz/zip; Format: FAT32 own, exFAT/NTFS by the system), BlockCacheStream (1 MiB
                        blocks, blank mode for new disks), ImageSource (unpacking + counting), ImageInspector (+ CleanPath, PrefixStream),
                        PartitionReader (MBR/GPT without DiscUtils' reflection), WimInfo, WimSplitter (DISM / wimlib), WindowsUnattend,
-                       RaspberryPiSetup (+ PiSystem: style by os-release or issue.txt date), Customizer (own files, Pi setup into the boot
+                       RaspberryPiSetup (+ PiSystem: style by os-release or issue.txt date), UnraidSetup (IsUnraid, version from changes.txt,
+                       EFI- → EFI, KEY="value" in ident.cfg / network.cfg, the rules of name and address), Customizer (own files, Pi setup into the boot
                        partition), ShaCrypt (SHA-512 crypt, WPA key), SystemTools (SystemFormatter, Diskpart, BiosBoot = bootsect, WindowsToGo),
                        ProgressMeter, Worker (WorkerMessage JSON lines, WorkerHost = "--flash-worker <pipe>", Elevation: in process when allowed,
                        else runas (UAC) / osascript "with administrator privileges"; Windows pipe CurrentUserOnly, macOS socket in /tmp)
@@ -101,14 +108,14 @@ src/ThixFlash          (Avalonia app)
                        (TRAY-04, when the window is not in front), RequestExitAsync (asks while a job runs)
   MainWindow           MatTitleBar (in the middle the running job with progress, else the drives plugged in), MatNav: Stick erstellen, Sicherungen,
                        Profile, Laufwerke, Verlauf, Einstellungen; foot: cloud state, version = About; IFlashPage.Refresh (F5)
-  Pages/               WritePage (cards Image | Laufwerk | Optionen with tabs Allgemein | Windows | Raspberry Pi | Eigene Dateien – only those that
+  Pages/               WritePage (cards Image | Laufwerk | Optionen with tabs Allgemein | Windows | Raspberry Pi | Unraid | Eigene Dateien – only those that
                        apply; drag and drop; recent images; "Images herunterladen …" (TakeFromCatalogAsync: download, or open Microsoft's page
                        and wait for the browser's ISO – choosing an image ends the waiting); profile choice; "Als Profil speichern"), BackupsPage (+ BackupForm;
-                       Wiederherstellen = WritePage with the backup), ProfilesPage (+ ProfileForm: Allgemein | Windows | Raspberry Pi | Eigene Dateien),
+                       Wiederherstellen = WritePage with the backup), ProfilesPage (+ ProfileForm: Allgemein | Windows | Raspberry Pi | Unraid | Eigene Dateien),
                        DrivesPage (+ FormatForm; "Externe Festplatten anzeigen"), HistoryPage, SettingsPage (Allgemein | Schreiben | Cloud | Updates |
                        Erweitert), AboutPage
   Controls/            JobPanel (the card of a running job, one per page, by job kind), OptionEditors (WindowsOptionsEditor, RaspberryPiEditor,
-                       FilesEditor – one code base for page and profile form), ListToolbar, DataTable (+ Pager), PageLayout + FormFields,
+                       UnraidEditor, FilesEditor – one code base for page and profile form), ListToolbar, DataTable (+ Pager), PageLayout + FormFields,
                        ActionBar, IconLabel, InfoBar, FormErrors, StatTile, TilePanel, ChartPaint, DataColors
   Tray/ Setup/ Dialogs/  TrayIcon (the job with Abbrechen, the drives, Stick erstellen, Laufwerk sichern), ThixFlashSetup, ConfirmDialog,
                        CatalogDialog ("Images herunterladen": the tabs of the catalog, a CatalogList per tab with its folders; under the list the versions of the product selected – "Neueste: …" preselected),

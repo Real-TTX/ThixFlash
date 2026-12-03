@@ -123,6 +123,30 @@ public sealed record RaspberryPiOptions
     public string KeyboardLayout { get; init; } = "";
 }
 
+/// <summary>
+/// The setup of an Unraid stick (like Unraid's USB Creator): the name of the server (config/ident.cfg) and its address (config/network.cfg).
+/// Nothing secret: a profile syncs it as it is. Empty = the files of the archive as they are (name "Tower", DHCP).
+/// </summary>
+public sealed record UnraidOptions
+{
+    /// <summary>The name of the server in the network (empty: the one of the archive, "Tower").</summary>
+    public string ServerName { get; init; } = "";
+
+    /// <summary>A fixed address instead of DHCP.</summary>
+    public bool UseStaticAddress { get; init; }
+
+    public string IpAddress { get; init; } = "";
+
+    public string Netmask { get; init; } = "255.255.255.0";
+
+    public string Gateway { get; init; } = "";
+
+    public string DnsServer { get; init; } = "";
+
+    [JsonIgnore]
+    public bool IsEmpty => ServerName.Trim().Length == 0 && !UseStaticAddress;
+}
+
 /// <summary>A file of the person that goes onto the drive: from a path of this computer or carried in the profile (small files).</summary>
 public sealed record InjectedFile
 {
@@ -182,6 +206,9 @@ public sealed record FlashJob
 
     /// <summary>The Raspberry Pi setup, passwords included (this computer only).</summary>
     public RaspberryPiJobSetup? RaspberryPi { get; init; }
+
+    /// <summary>The setup of an Unraid stick (null: the files as they are).</summary>
+    public UnraidOptions? Unraid { get; init; }
 
     public IReadOnlyList<InjectedFile> Files { get; init; } = [];
 

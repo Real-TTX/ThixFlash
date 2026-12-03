@@ -362,6 +362,23 @@
           }
         },
         {
+          "id": "unraid",
+          "name": "Unraid OS",
+          "description": "NAS und Server für Docker und VMs: läuft von einem USB-Stick „UNRAID“ im Server – Servername und Netzwerk lassen sich vorher eintragen. Die Lizenz gehört zum Stick.",
+          "architecture": "x64",
+          "source": {
+            "kind": "json",
+            "url": "https://releases.unraid.net/usb-creator",
+            "items": "os_list",
+            "match": { "init_format": "^UNRAID$" },
+            "versionPattern": "/stable/(?<version>\\d+(?:\\.\\d+)+)/",
+            "download": "url",
+            "size": "image_download_size",
+            "checksum": "https://releases.unraid.net/os",
+            "checksumPattern": "\"version\":\\s*\"{version}\"[^}]*?\"sha256\":\\s*\"(?<sha256>[0-9a-f]{64})\""
+          }
+        },
+        {
           "id": "opnsense",
           "name": "OPNsense",
           "description": "Firewall und Router auf FreeBSD – das Image für den USB-Stick (VGA).",

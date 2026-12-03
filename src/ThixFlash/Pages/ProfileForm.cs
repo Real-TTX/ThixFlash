@@ -12,7 +12,7 @@ using ThixFlash.Dialogs;
 namespace ThixFlash.Pages;
 
 /// <summary>
-/// The create/update page of a profile: tabs Allgemein (name, image, way of writing) | Windows | Raspberry Pi | Eigene Dateien; buttons Speichern,
+/// The create/update page of a profile: tabs Allgemein (name, image, way of writing) | Windows | Raspberry Pi | Unraid | Eigene Dateien; buttons Speichern,
 /// Stick erstellen (saves, then fills "Stick erstellen" with it), Zurück … Löschen. The business layer checks everything; an error shows at its
 /// field (on its tab).
 /// </summary>
@@ -37,6 +37,7 @@ public sealed class ProfileForm : UserControl
     private readonly CheckBox _eject = FormFields.Check("Danach auswerfen");
     private readonly WindowsOptionsEditor _windows = new();
     private readonly RaspberryPiEditor _pi = new();
+    private readonly UnraidEditor _unraid = new();
     private readonly FilesEditor _files = new(forProfile: true);
     private readonly Button _saveButton = PageLayout.Primary("save", "Speichern");
     private readonly Button _useButton = PageLayout.Button("rocket", "Stick erstellen");
@@ -71,6 +72,7 @@ public sealed class ProfileForm : UserControl
             PageLayout.Tab("Allgemein", general),
             PageLayout.Tab("Windows", _windows),
             PageLayout.Tab("Raspberry Pi", _pi),
+            PageLayout.Tab("Unraid", _unraid),
             PageLayout.Tab("Eigene Dateien", _files),
         };
 
@@ -113,6 +115,8 @@ public sealed class ProfileForm : UserControl
 
     public RaspberryPiEditor RaspberryPiEditor => _pi;
 
+    public UnraidEditor UnraidEditor => _unraid;
+
     public FilesEditor FilesEditor => _files;
 
     public Button SaveButton => _saveButton;
@@ -140,6 +144,7 @@ public sealed class ProfileForm : UserControl
         _eject.IsChecked = input.Eject;
         _windows.Load(input.Windows);
         _pi.Load(input.RaspberryPi);
+        _unraid.Load(input.Unraid);
         _files.Load(input.EmbeddedFiles.Concat(input.LocalFiles));
         _title.Text = profile is null ? "Neues Profil" : profile.Name;
         _subtitle.Text = profile is null
@@ -164,6 +169,7 @@ public sealed class ProfileForm : UserControl
         Eject = _eject.IsChecked == true,
         Windows = _windows.Read(),
         RaspberryPi = _pi.Read(),
+        Unraid = _unraid.Read(),
         EmbeddedFiles = _files.Files.Where(file => file.IsEmbedded).ToList(),
         LocalFiles = _files.Files.Where(file => !file.IsEmbedded).ToList(),
     };

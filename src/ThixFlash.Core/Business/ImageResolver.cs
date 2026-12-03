@@ -12,7 +12,7 @@ namespace ThixFlash.Core.Business;
 /// templates ({version}, {file}, {sha256}, {dir} = the folder of the address, any other). Optionally first over the releases
 /// (meta-release of Ubuntu, the folders of a mirror …): the newest of them, and each one's groups fill the address of its text.</item>
 /// <item>github: the releases of a repository (no pre-releases, no drafts) and the file whose name matches; GitHub names its SHA-256.</item>
-/// <item>json: the items of a JSON file that match, with the fields of version, download, SHA-256 and size.</item>
+/// <item>json: the items of a JSON file that match, with the fields of version, download, SHA-256 and size (or a checksum read from elsewhere).</item>
 /// </list>
 /// Only https addresses count. An expression runs at most two seconds.
 /// </summary>
@@ -23,7 +23,7 @@ internal static partial class ImageResolver
     private static readonly string[] UnpackedExtensions = [".iso", ".img", ".raw", ".bin"];
 
     /// <summary>One version as the source names it.</summary>
-    internal sealed record Found(string Version, string Label, string Url, string Sha256, string ChecksumUrl, long Size);
+    internal sealed record Found(string Version, string Label, string Url, string Sha256, string ChecksumUrl, long Size, string ChecksumPattern = "");
 
     public static async Task<IReadOnlyList<CatalogEntry>> ResolveAsync(CatalogEntry product, Func<string, Task<string>> fetch)
     {
@@ -72,6 +72,26 @@ internal static partial class ImageResolver
         return all.Count == 1 ? all[0].Value.ToLowerInvariant() : "";
     }
 
+    /// <summary>The SHA-256 by the expression of the source (group sha256) – or, without one, as a checksum file names it. Empty when there is none.</summary>
+    internal static string ChecksumFor(string text, string fileName, string pattern)
+    {
+        if (pattern.Length == 0)
+        {
+            return ChecksumFor(text, fileName);
+        }
+
+        try
+        {
+            var match = new Regex(pattern, RegexOptions.CultureInvariant, RegexTimeout).Match(text);
+            var sha256 = match.Success ? match.Groups["sha256"].Value : "";
+            return sha256.Length == 64 && Sha256Token().IsMatch(sha256) ? sha256.ToLowerInvariant() : "";
+        }
+        catch (Exception exception) when (exception is ArgumentException or RegexMatchTimeoutException)
+        {
+            return "";
+        }
+    }
+
     private static CatalogEntry ToEntry(CatalogEntry product, Found image, bool newest)
     {
         var unpacked = IsUnpacked(Path.GetFileName(new Uri(image.Url).LocalPath));
@@ -87,6 +107,7 @@ internal static partial class ImageResolver
             DownloadSha256 = image.Sha256,
             ImageSha256 = unpacked ? image.Sha256 : "",
             ChecksumUrl = image.ChecksumUrl,
+            ChecksumPattern = image.ChecksumUrl.Length > 0 ? image.ChecksumPattern : "",
             DownloadSize = image.Size,
             ImageSize = unpacked ? image.Size : 0,
         };
@@ -155,7 +176,7 @@ internal static partial class ImageResolver
                 var sha256 = values.GetValueOrDefault("sha256", "").ToLowerInvariant();
                 var checksum = sha256.Length == 0 && spec.Checksum.Length > 0 ? Fill(spec.Checksum, values) : "";
                 var label = spec.Label.Length > 0 ? Fill(spec.Label, values) : version;
-                found.Add((new Found(version, label, download, sha256, checksum, 0), values));
+                found.Add((new Found(version, label, download, sha256, checksum, 0, FillPattern(spec.ChecksumPattern, values)), values));
             }
         }
 
@@ -180,6 +201,10 @@ internal static partial class ImageResolver
     /// <summary>"https://x/{dist}/SHA256SUMS" with dist = noble → "https://x/noble/SHA256SUMS"; an unknown name becomes "".</summary>
     internal static string Fill(string template, IReadOnlyDictionary<string, string> values) =>
         Placeholder().Replace(template, match => values.GetValueOrDefault(match.Groups[1].Value, ""));
+
+    /// <summary>An expression with {values}: they are filled in as literal text (7.4.1 matches only itself); a quantifier such as {64} stays.</summary>
+    internal static string FillPattern(string pattern, IReadOnlyDictionary<string, string> values) =>
+        Placeholder().Replace(pattern, match => Regex.Escape(values.GetValueOrDefault(match.Groups[1].Value, "")));
 
     // ---- github --------------------------------------------------------------------------------------------------------------
 
@@ -237,10 +262,19 @@ internal static partial class ImageResolver
             var url = Field(item, spec.DownloadField);
             var version = versionPattern is null ? Field(item, spec.VersionField)
                 : versionPattern.Match(url) is { Success: true } match ? match.Groups["version"].Value : "";
-            if (version.Length > 0 && url.Length > 0)
+            if (version.Length == 0 || url.Length == 0)
             {
-                found.Add(new Found(version, version, url, Field(item, spec.Sha256Field).ToLowerInvariant(), "", Size(Field(item, spec.SizeField))));
+                continue;
             }
+
+            var sha256 = Field(item, spec.Sha256Field).ToLowerInvariant();
+            var values = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["version"] = version,
+                ["file"] = Uri.TryCreate(url, UriKind.Absolute, out var address) ? Path.GetFileName(address.LocalPath) : "",
+            };
+            var checksum = sha256.Length == 0 && spec.Checksum.Length > 0 ? Fill(spec.Checksum, values) : "";
+            found.Add(new Found(version, version, url, sha256, checksum, Size(Field(item, spec.SizeField)), FillPattern(spec.ChecksumPattern, values)));
         }
 
         return found;
@@ -318,7 +352,8 @@ internal static partial class ImageResolver
         private static partial Regex Digits();
     }
 
-    [GeneratedRegex(@"\{([A-Za-z0-9_]+)\}")]
+    /// <summary>{name} – a name starts with a letter, so the quantifier {64} of an expression is none.</summary>
+    [GeneratedRegex(@"\{([A-Za-z_][A-Za-z0-9_]*)\}")]
     private static partial Regex Placeholder();
 
     [GeneratedRegex(@"\b[0-9a-fA-F]{64}\b")]

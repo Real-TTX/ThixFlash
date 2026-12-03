@@ -253,6 +253,116 @@ public sealed class CoreTests : IDisposable
     }
 
     [Fact]
+    public async Task An_unraid_stick_gets_the_files_on_fat32_named_unraid_with_server_name_and_address()
+    {
+        var image = ImageService.Inspect(SampleData.PathOf(SampleData.UnraidArchive));
+        Assert.Equal(ImageFlavor.Unraid, image.Flavor);
+        Assert.Equal(ImageKind.Archive, image.Kind);
+        Assert.Equal("Unraid OS 7.4.1", image.Title);
+        Assert.Equal([WriteMode.Files], image.Modes);
+
+        var key = Path.Combine(_data.Folder, "Pro.key");
+        File.WriteAllText(key, "licence");
+        var stick = _data.AddDrive("unraid-stick", 300 * MiB);
+        var job = FlashService.PrepareWrite(new WriteRequest
+        {
+            DriveId = stick.Id,
+            ImagePath = SampleData.PathOf(SampleData.UnraidArchive),
+            Mode = WriteMode.Files,
+            Scheme = PartitionScheme.Gpt,
+            VolumeLabel = "Mein Stick",
+            BiosBoot = true,
+            Verify = true,
+            Unraid = new UnraidOptions { ServerName = " Speicher ", UseStaticAddress = true, IpAddress = "192.168.178.20", Netmask = "255.255.255.0", Gateway = "192.168.178.1", DnsServer = "192.168.178.1" },
+            Files = [new InjectedFile { TargetPath = "config/Pro.key", SourcePath = key }],
+        });
+
+        // Unraid finds its stick by the name UNRAID; MBR as its USB Creator makes it; no boot sector of ThixFlash
+        Assert.Equal(PartitionScheme.Mbr, job.Scheme);
+        Assert.Equal("UNRAID", job.VolumeLabel);
+        Assert.False(job.BiosBoot);
+        Assert.Equal("Speicher", job.Unraid?.ServerName);
+        var result = await FlashService.RunAsync(job);
+        Assert.True(result.Success, result.Message);
+        Assert.Contains("make_bootable", result.Message);
+
+        using var disk = File.OpenRead(stick.Id);
+        var partition = Assert.Single(PartitionReader.Read(disk));
+        Assert.Equal("0x0C", partition.TypeText);
+        Assert.Equal(1 * MiB, partition.Start);
+        using var fat = new FatFileSystem(new SubStream(disk, partition.Start, partition.Length));
+        Assert.Equal("UNRAID", fat.VolumeLabel.Trim());
+        foreach (var file in new[] { "bzimage", "bzroot", "bzroot.sha256", "changes.txt", @"EFI\boot\bootx64.efi", @"syslinux\syslinux.cfg", "make_bootable.bat", @"config\go", @"config\plugins\dynamix\dynamix.cfg" })
+        {
+            Assert.True(fat.FileExists(file), file);
+        }
+
+        // the setup in the files of the release: changed lines in place, the rest as it was (CRLF stays CRLF)
+        Assert.Equal("# Generated names\r\nNAME=\"Speicher\"\r\nCOMMENT=\"Media server\"\r\nWORKGROUP=\"WORKGROUP\"\r\n", Read(fat, @"config\ident.cfg"));
+        var network = Read(fat, @"config\network.cfg");
+        Assert.Contains("USE_DHCP=\"no\"\r\nIPADDR=\"192.168.178.20\"\r\nNETMASK=\"255.255.255.0\"\r\nGATEWAY=\"192.168.178.1\"\r\nBONDING=\"yes\"\r\n", network);
+        Assert.EndsWith("BRIDGING=\"yes\"\r\nDNS_SERVER1=\"192.168.178.1\"\r\n", network);
+        Assert.Equal("licence", Read(fat, @"config\Pro.key"));
+    }
+
+    [Fact]
+    public async Task An_older_unraid_release_starts_on_uefi_and_a_broken_one_is_refused()
+    {
+        // "EFI-" (UEFI off in older releases) becomes "EFI"; without a setup the configuration stays as Unraid ships it
+        var older = Path.Combine(_data.Folder, "unRAIDServer-6.12.15-x86_64.zip");
+        SampleData.CreateUnraidArchive(older, olderEfiFolder: true);
+        var stick = _data.AddDrive("older", 300 * MiB);
+        var result = await FlashService.RunAsync(FlashService.PrepareWrite(new WriteRequest { DriveId = stick.Id, ImagePath = older, Mode = WriteMode.Files, Verify = true }));
+        Assert.True(result.Success, result.Message);
+        using (var disk = File.OpenRead(stick.Id))
+        {
+            var partition = Assert.Single(PartitionReader.Read(disk));
+            using var fat = new FatFileSystem(new SubStream(disk, partition.Start, partition.Length));
+            Assert.True(fat.FileExists(@"EFI\boot\bootx64.efi"));
+            Assert.False(fat.DirectoryExists("EFI-"));
+            Assert.Contains("NAME=\"Tower\"", Read(fat, @"config\ident.cfg"));
+        }
+
+        // bzroot does not match bzroot.sha256 of the release
+        var broken = Path.Combine(_data.Folder, "unRAIDServer-7.4.1-broken.zip");
+        SampleData.CreateUnraidArchive(broken, broken: true);
+        var failed = await FlashService.RunAsync(FlashService.PrepareWrite(new WriteRequest { DriveId = stick.Id, ImagePath = broken, Mode = WriteMode.Files, Verify = true }));
+        Assert.False(failed.Success);
+        Assert.Contains("„bzroot“ stimmt nicht mit seiner Prüfsumme überein", failed.Message);
+
+        // a configuration line Unraid has not yet is added at the end, with the line end of the file
+        Assert.Equal("A=\"1\"\nB=\"2\"\n", UnraidSetup.SetKey("A=\"1\"", "B", "2"));
+        Assert.Equal("A=\"x$1\"\r\n", UnraidSetup.SetKey("A=\"1\"\r\n", "A", "x$1"));
+    }
+
+    [Fact]
+    public void The_unraid_setup_is_checked_at_its_field()
+    {
+        var stick = _data.AddDrive("stick", 300 * MiB);
+        string? Field(UnraidOptions options, string? image = null) => Assert.Throws<BusinessException>(() => FlashService.PrepareWrite(new WriteRequest
+        {
+            DriveId = stick.Id, ImagePath = SampleData.PathOf(image ?? SampleData.UnraidArchive), Mode = image is null ? WriteMode.Files : WriteMode.Raw, Unraid = options,
+        })).Field;
+        var address = new UnraidOptions { UseStaticAddress = true, IpAddress = "192.168.1.10", Netmask = "255.255.255.0", Gateway = "192.168.1.1", DnsServer = "192.168.1.1" };
+
+        Assert.Equal("ServerName", Field(new UnraidOptions { ServerName = "mein server" }));
+        Assert.Equal("ServerName", Field(new UnraidOptions { ServerName = "ein-viel-zu-langer-name" }));
+        Assert.Equal("ServerName", Field(new UnraidOptions { ServerName = "-tower" }));
+        Assert.Equal("IpAddress", Field(address with { IpAddress = "192.168.1" }));
+        Assert.Equal("Netmask", Field(address with { Netmask = "255.0.255.0" }));
+        Assert.Equal("Gateway", Field(address with { Gateway = "10.0.0.1" }));
+        Assert.Equal("DnsServer", Field(address with { DnsServer = "" }));
+        Assert.Equal("Unraid", Field(new UnraidOptions { ServerName = "tower" }, SampleData.LinuxIso));
+
+        // DHCP: the address fields do not count; a profile keeps the setup (nothing in it is secret)
+        Assert.NotNull(FlashService.PrepareWrite(new WriteRequest { DriveId = stick.Id, ImagePath = SampleData.PathOf(SampleData.UnraidArchive), Mode = WriteMode.Files, Unraid = address with { UseStaticAddress = false, ServerName = "nas.01" } }));
+        var profile = ProfileService.Create(new ProfileInput { Name = "Unraid", ImagePath = SampleData.PathOf(SampleData.UnraidArchive), Unraid = address with { ServerName = "Speicher" } });
+        Assert.Equal("192.168.1.10", profile.Unraid.IpAddress);
+        Assert.Equal(ImageFlavor.Unraid, profile.Flavor);
+        Assert.Equal("ServerName", Assert.Throws<BusinessException>(() => ProfileService.Create(new ProfileInput { Name = "Falsch", Unraid = new UnraidOptions { ServerName = "a b" } })).Field);
+    }
+
+    [Fact]
     public async Task A_broken_stick_fails_the_check()
     {
         var card = _data.AddDrive("fake-card", 128 * MiB);
@@ -633,6 +743,20 @@ public sealed class CoreTests : IDisposable
         Assert.EndsWith("tails-amd64-7.18.img", tails.Url);
         Assert.Equal(SampleCatalog.Sha(70), tails.DownloadSha256);
         Assert.Equal(1904214016, tails.DownloadSize);
+
+        // Unraid: the list of its USB Creator (the hash in the address is none of the zip); the SHA-256 comes from Unraid's update service,
+        // read right before the download and only for the version it names – so only the newest is offered
+        var unraid = Assert.Single(await CatalogService.VersionsAsync(products["unraid"]));
+        Assert.Equal("7.4.1", unraid.Version);
+        Assert.Equal("unRAIDServer-7.4.1-x86_64.zip", unraid.FileName);
+        Assert.Equal(1261159679, unraid.DownloadSize);
+        Assert.Equal("", unraid.DownloadSha256);
+        Assert.True(unraid.HasChecksum);
+        Assert.Equal("https://releases.unraid.net/os", unraid.ChecksumUrl);
+        var service = SampleCatalog.Fetch(unraid.ChecksumUrl);
+        Assert.Equal(SampleCatalog.Sha(83), ImageResolver.ChecksumFor(service, unraid.FileName, unraid.ChecksumPattern));
+        Assert.Equal("", ImageResolver.ChecksumFor(service, unraid.FileName, unraid.ChecksumPattern.Replace(@"7\.4\.1", @"7\.4\.0", StringComparison.Ordinal)));
+        Assert.Equal("", ImageResolver.ChecksumFor(service, unraid.FileName, "(?<sha256>[unclosed"));
     }
 
     [Fact]

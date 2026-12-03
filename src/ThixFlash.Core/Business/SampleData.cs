@@ -12,7 +12,7 @@ namespace ThixFlash.Core.Business;
 
 /// <summary>
 /// Sample data for the snapshots, the self test and the tests: small but real image files (a Windows installer ISO with install.wim and its
-/// editions, a hybrid Linux ISO, a packed Raspberry Pi OS image with a boot partition), drives standing in for sticks and cards, profiles and a
+/// editions, a hybrid Linux ISO, a packed Raspberry Pi OS image with a boot partition, an Unraid release zip), drives standing in for sticks and cards, profiles and a
 /// history. Everything lives in the data folder of the run (never the person's).
 /// </summary>
 public static class SampleData
@@ -20,6 +20,7 @@ public static class SampleData
     public const string WindowsIso = "Win11_24H2_German_x64.iso";
     public const string LinuxIso = "ubuntu-24.04.1-desktop-amd64.iso";
     public const string PiImage = "2024-11-19-raspios-bookworm-arm64.img.gz";
+    public const string UnraidArchive = "unRAIDServer-7.4.1-x86_64.zip";
 
     public static string Folder => Path.Combine(AppPaths.DataDirectory, "samples");
 
@@ -52,6 +53,7 @@ public static class SampleData
         CreateWindowsIso(PathOf(WindowsIso));
         CreateLinuxIso(PathOf(LinuxIso));
         CreatePiImage(PathOf(PiImage));
+        CreateUnraidArchive(PathOf(UnraidArchive));
         if (ProfileService.List().Count > 0)
         {
             return;
@@ -195,6 +197,64 @@ public static class SampleData
         using var output = File.Create(path);
         using var gzip = new GZipStream(output, CompressionLevel.Fastest);
         raw.CopyTo(gzip);
+    }
+
+    /// <summary>
+    /// An Unraid release zip as Unraid builds it: bzimage, bzroot (each with its .sha256), changes.txt, config/ident.cfg and network.cfg (CRLF),
+    /// EFI/boot (an older release: "EFI-"), syslinux and make_bootable. <paramref name="broken"/>: bzroot does not match its checksum.
+    /// </summary>
+    public static void CreateUnraidArchive(string path, bool olderEfiFolder = false, bool broken = false)
+    {
+        if (File.Exists(path))
+        {
+            return;
+        }
+
+        var efi = olderEfiFolder ? "EFI-" : "EFI";
+        var bzimage = Filler("bzimage", 16384);
+        var bzroot = Filler("bzroot", 40000);
+        using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
+        void Add(string name, byte[] content)
+        {
+            using var stream = zip.CreateEntry(name, CompressionLevel.Fastest).Open();
+            stream.Write(content);
+        }
+
+        void Folder(string name) => zip.CreateEntry(name);
+        Folder($"{efi}/");
+        Folder($"{efi}/boot/");
+        Add($"{efi}/boot/bootx64.efi", Filler("bootx64", 8192));
+        Add($"{efi}/boot/syslinux.cfg", "include /syslinux/syslinux.cfg\r\n"u8.ToArray());
+        Add("bzimage", bzimage);
+        Add("bzimage.sha256", Encoding.ASCII.GetBytes(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bzimage)) + "\n"));
+        Add("bzroot", bzroot);
+        Add("bzroot.sha256", Encoding.ASCII.GetBytes(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(broken ? bzimage : bzroot)) + "\n"));
+        Add("changes.txt", "# Version 7.4.1 2026-11-20\n\n## Changes\n"u8.ToArray());
+        Folder("config/");
+        Add("config/network.cfg", "# Generated network settings\r\nUSE_DHCP=\"yes\"\r\nIPADDR=\r\nNETMASK=\r\nGATEWAY=\r\nBONDING=\"yes\"\r\nBRIDGING=\"yes\"\r\n"u8.ToArray());
+        Add("config/go", "#!/bin/bash\r\n# Start the Management Utility\r\n/usr/local/sbin/emhttp\r\n"u8.ToArray());
+        Add("config/ident.cfg", "# Generated names\r\nNAME=\"Tower\"\r\nCOMMENT=\"Media server\"\r\nWORKGROUP=\"WORKGROUP\"\r\n"u8.ToArray());
+        Folder("config/plugins/");
+        Folder("config/plugins/dynamix/");
+        Add("config/plugins/dynamix/dynamix.cfg", []);
+        Add("license.txt", "Unraid licence"u8.ToArray());
+        Add("make_bootable.bat", "@echo off\r\nrem makes the stick bootable on a BIOS\r\n"u8.ToArray());
+        Folder("syslinux/");
+        Add("syslinux/syslinux.cfg", "default menu.c32\r\nlabel Unraid OS\r\n  kernel /bzimage\r\n  append initrd=/bzroot\r\n"u8.ToArray());
+        Add("syslinux/mbr.bin", Filler("mbr", 440));
+    }
+
+    /// <summary>Content that differs per name (so a file mixed up with another is noticed).</summary>
+    private static byte[] Filler(string name, int length)
+    {
+        var bytes = new byte[length];
+        var seed = Encoding.ASCII.GetBytes(name);
+        for (var index = 0; index < length; index++)
+        {
+            bytes[index] = (byte)(seed[index % seed.Length] + index / seed.Length);
+        }
+
+        return bytes;
     }
 
     private static void Text(FatFileSystem fat, string name, string text)

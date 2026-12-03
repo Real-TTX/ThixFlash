@@ -54,6 +54,7 @@ public static class ImageService
     /// <summary>A short line about the mode for the person.</summary>
     public static string ModeHint(WriteMode mode, ImageInfo image) => mode switch
     {
+        WriteMode.Files when image.IsUnraid => "Wie mit Unraids USB Creator: die Dateien kommen auf FAT32 „UNRAID“ (MBR), der Stick startet per UEFI. Für einen PC, der nur mit BIOS startet, danach make_bootable auf dem Stick als Administrator ausführen.",
         WriteMode.Files when image.IsWindows => "Die Dateien des ISO kommen auf eine FAT32-Partition; eine install.wim über 4 GB wird geteilt. Windows-Optionen und eigene Dateien sind möglich.",
         WriteMode.Files => "Die Dateien des ISO kommen auf eine FAT32-Partition: startet per UEFI, eigene Dateien sind möglich, der Stick bleibt beschreibbar.",
         WriteMode.WindowsToGo => "Windows wird auf das Laufwerk installiert und startet von dort – auf jedem PC. Braucht ein schnelles Laufwerk ab 32 GB.",
