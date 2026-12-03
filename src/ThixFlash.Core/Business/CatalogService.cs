@@ -8,14 +8,16 @@ using ThixFlash.Core.Models;
 namespace ThixFlash.Core.Business;
 
 /// <summary>
-/// "Images herunterladen": Windows from Microsoft (its official page in the browser – Microsoft hands out its download links only there; ThixFlash
-/// takes the ISO from the download folder once the browser has saved it), Linux from the distributions' own sources (<see cref="LinuxCatalog"/>)
-/// and the systems for the Raspberry Pi from the list of the Raspberry Pi Imager (downloads.raspberrypi.com). What is read from the network is
-/// kept for the next time without network. ThixFlash downloads into the download folder (a file of the same size is taken as it is), checks the
-/// download against its SHA-256 and the unpacked image again while it is written.
+/// "Images herunterladen" (catalog/images.json, <see cref="CatalogFile"/>): Windows from Microsoft (its official page in the browser – Microsoft
+/// hands out its download links only there; ThixFlash takes the ISO from the download folder once the browser has saved it), Linux, server and NAS
+/// systems and tools in their newest versions, read from their own sources (<see cref="ImageResolver"/>), and the systems for the Raspberry Pi
+/// from the list of the Raspberry Pi Imager. What is read from the network is kept for the next time without network. ThixFlash downloads into
+/// the download folder (a file of the same size is taken as it is), checks the download against its SHA-256 and the unpacked image again while
+/// it is written.
 /// </summary>
 public static class CatalogService
 {
+    /// <summary>The list of the Raspberry Pi Imager (the tab of the catalog names it; this is the one of the built-in catalog).</summary>
     public const string CatalogUrl = "https://downloads.raspberrypi.com/os_list_imagingutility_v4.json";
 
     /// <summary>The marks of a download a browser has not finished (Firefox, Chrome/Edge, Safari).</summary>
@@ -37,36 +39,52 @@ public static class CatalogService
 
     private static string CacheFolder => Path.Combine(AppPaths.DataDirectory, "catalog");
 
-    /// <summary>The entries of a tab (from the network, else the copy of the last time).</summary>
-    public static async Task<IReadOnlyList<CatalogEntry>> LoadAsync(CatalogSection section, CancellationToken cancellationToken = default)
+    /// <summary>The address of the catalog this ThixFlash reads (its branch on GitHub).</summary>
+    public static string CatalogFileUrl => CatalogFile.Url(AppInfo.Channel);
+
+    /// <summary>The tabs of the catalog: the one of the repository (kept for no network), else the one built in.</summary>
+    public static async Task<IReadOnlyList<CatalogSection>> LoadSectionsAsync(CancellationToken cancellationToken = default)
     {
         AccessPolicy.EnsureDownloadsAllowed();
-        switch (section)
+        try
         {
-            case CatalogSection.Windows:
-                return WindowsEntries(CultureInfo.CurrentUICulture);
-            case CatalogSection.Linux:
-                return LinuxCatalog.Distributions;
-            default:
-                try
-                {
-                    return Parse(await FetchAsync(CatalogUrl, cancellationToken));
-                }
-                catch (Exception exception) when (IsUnreachable(exception, cancellationToken))
-                {
-                    throw new BusinessException("Der Katalog ist nicht erreichbar – ist der Computer online?");
-                }
-                catch (JsonException)
-                {
-                    throw new BusinessException("Der Katalog des Raspberry Pi Imagers ließ sich nicht lesen.");
-                }
+            return CatalogFile.Parse(await FetchAsync(CatalogFileUrl, cancellationToken), CultureInfo.CurrentUICulture);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or IOException or JsonException or FormatException
+                                          && !cancellationToken.IsCancellationRequested)
+        {
+            Log.Warning($"Catalog of the repository not used ({exception.Message}): the built-in one");
+            return CatalogFile.Parse(CatalogFile.Embedded(), CultureInfo.CurrentUICulture);
         }
     }
 
-    /// <summary>The entries of a folder that are loaded on demand (a distribution, a folder of the Raspberry Pi Imager).</summary>
+    /// <summary>The entries of a tab: its products and folders, or the list of the Raspberry Pi Imager.</summary>
+    public static async Task<IReadOnlyList<CatalogEntry>> LoadAsync(CatalogSection section, CancellationToken cancellationToken = default)
+    {
+        AccessPolicy.EnsureDownloadsAllowed();
+        if (section.ImagerUrl.Length == 0)
+        {
+            return section.Entries;
+        }
+
+        try
+        {
+            return Parse(await FetchAsync(section.ImagerUrl, cancellationToken));
+        }
+        catch (Exception exception) when (IsUnreachable(exception, cancellationToken))
+        {
+            throw new BusinessException("Der Katalog ist nicht erreichbar – ist der Computer online?");
+        }
+        catch (JsonException)
+        {
+            throw new BusinessException("Der Katalog des Raspberry Pi Imagers ließ sich nicht lesen.");
+        }
+    }
+
+    /// <summary>The entries of a folder (of the catalog, or loaded on demand from the Raspberry Pi Imager).</summary>
     public static async Task<IReadOnlyList<CatalogEntry>> LoadFolderAsync(CatalogEntry folder, CancellationToken cancellationToken = default)
     {
-        if (folder.Children.Count > 0 || (folder.Feed == CatalogFeed.None && folder.ChildrenUrl.Length == 0))
+        if (folder.Children.Count > 0 || folder.ChildrenUrl.Length == 0)
         {
             return folder.Children;
         }
@@ -74,52 +92,57 @@ public static class CatalogService
         AccessPolicy.EnsureDownloadsAllowed();
         try
         {
-            return folder.Feed == CatalogFeed.None
-                ? Parse(await FetchAsync(folder.ChildrenUrl, cancellationToken))
-                : await LinuxCatalog.LoadAsync(folder.Feed, url => FetchAsync(url, cancellationToken), url => SizeOfAsync(url, cancellationToken));
+            return Parse(await FetchAsync(folder.ChildrenUrl, cancellationToken));
         }
         catch (Exception exception) when (IsUnreachable(exception, cancellationToken))
         {
             throw new BusinessException($"{folder.Name} ist nicht erreichbar – ist der Computer online?");
         }
-        catch (Exception exception) when (exception is JsonException or FormatException)
+        catch (JsonException exception)
         {
             Log.Warning($"Catalog of {folder.Name} not readable: {exception.Message}");
             throw new BusinessException($"Die Liste von {folder.Name} ließ sich nicht lesen.");
         }
     }
 
-    /// <summary>Windows 11 (PCs and Arm) and Windows 10: the pages of Microsoft in the language of the computer.</summary>
-    internal static IReadOnlyList<CatalogEntry> WindowsEntries(CultureInfo culture)
+    /// <summary>
+    /// The versions of a product, newest first (as many as it offers), read from its source; a size the source does not name comes from a HEAD
+    /// request (only shown).
+    /// </summary>
+    public static async Task<IReadOnlyList<CatalogEntry>> VersionsAsync(CatalogEntry product, CancellationToken cancellationToken = default)
     {
-        var locale = culture.Name.Length == 5 && culture.Name[2] == '-' ? culture.Name.ToLowerInvariant() : "en-us";
-        var page = $"https://www.microsoft.com/{locale}/software-download/";
+        AccessPolicy.EnsureDownloadsAllowed();
+        if (!product.IsProduct)
+        {
+            return [];
+        }
+
+        IReadOnlyList<CatalogEntry> versions;
+        try
+        {
+            versions = await ImageResolver.ResolveAsync(product, url => FetchAsync(url, cancellationToken));
+        }
+        catch (Exception exception) when (IsUnreachable(exception, cancellationToken))
+        {
+            throw new BusinessException($"{product.Name} ist nicht erreichbar – ist der Computer online?");
+        }
+        catch (Exception exception) when (exception is JsonException or FormatException or ArgumentException or System.Text.RegularExpressions.RegexMatchTimeoutException)
+        {
+            Log.Warning($"Versions of {product.Name} not readable: {exception.Message}");
+            throw new BusinessException($"Die Versionen von {product.Name} ließen sich nicht lesen.");
+        }
+
+        if (versions.Count == 0)
+        {
+            Log.Warning($"No version of {product.Name} found in its source");
+            throw new BusinessException($"Für {product.Name} hat ThixFlash gerade keine Version gefunden.");
+        }
+
+        var sizes = await Task.WhenAll(versions.Select(version => version.DownloadSize > 0 ? Task.FromResult(version.DownloadSize) : SizeOfAsync(version.Url, cancellationToken)));
         return
         [
-            new()
-            {
-                Name = "Windows 11",
-                Description = "Für PCs mit Intel- oder AMD-Prozessor – Home, Pro und Education in einem ISO.",
-                Architecture = "x64",
-                PageUrl = page + "windows11",
-                BrowserFilePatterns = ["Win11_*x64*.iso"],
-            },
-            new()
-            {
-                Name = "Windows 11 für Arm",
-                Description = "Für PCs mit Arm-Prozessor (Snapdragon) – Home, Pro und Education in einem ISO.",
-                Architecture = "Arm64",
-                PageUrl = page + "windows11arm64",
-                BrowserFilePatterns = ["Win11_*Arm64*.iso"],
-            },
-            new()
-            {
-                Name = "Windows 10",
-                Description = "Microsoft pflegt Windows 10 seit Oktober 2025 nicht mehr. Unter Windows zeigt die Seite das Media Creation Tool: dort „ISO-Datei“ wählen und im Download-Ordner speichern.",
-                Architecture = "x64",
-                PageUrl = page + "windows10ISO",
-                BrowserFilePatterns = ["Win10_*.iso", "Windows*.iso"],
-            },
+            .. versions.Select((version, index) => version.DownloadSize > 0 || sizes[index] <= 0 ? version
+                : version with { DownloadSize = sizes[index], ImageSize = ImageResolver.IsUnpacked(version.FileName) ? sizes[index] : 0 }),
         ];
     }
 
@@ -130,6 +153,11 @@ public static class CatalogService
         if (!Uri.TryCreate(entry.Url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
         {
             throw new BusinessException("Für diesen Eintrag gibt es keinen Download.");
+        }
+
+        if (entry.DownloadSha256.Length == 0 && entry.ChecksumUrl.Length > 0)
+        {
+            entry = await WithChecksumAsync(entry, cancellationToken);
         }
 
         var folder = SettingsService.DownloadFolder();
@@ -374,6 +402,29 @@ public static class CatalogService
             Log.Warning($"{url} not reachable, the copy of the last time is used: {exception.Message}");
             return await File.ReadAllTextAsync(cache, CancellationToken.None);
         }
+    }
+
+    /// <summary>The checksum the source keeps apart from the version (CHECKSUMS.TXT, file.iso.sha256): without one ThixFlash does not download.</summary>
+    private static async Task<CatalogEntry> WithChecksumAsync(CatalogEntry entry, CancellationToken cancellationToken)
+    {
+        string text;
+        try
+        {
+            text = await FetchAsync(entry.ChecksumUrl, cancellationToken);
+        }
+        catch (Exception exception) when (IsUnreachable(exception, cancellationToken))
+        {
+            throw new BusinessException("Die Prüfsumme des Downloads ist nicht erreichbar – ist der Computer online?");
+        }
+
+        var sha256 = ImageResolver.ChecksumFor(text, entry.FileName);
+        if (sha256.Length == 0)
+        {
+            Log.Warning($"No checksum of {entry.FileName} in {entry.ChecksumUrl}");
+            throw new BusinessException("Die Prüfsumme dieses Downloads ließ sich nicht lesen – ungeprüft lädt ThixFlash ihn nicht.");
+        }
+
+        return entry with { DownloadSha256 = sha256, ImageSha256 = ImageResolver.IsUnpacked(entry.FileName) ? sha256 : entry.ImageSha256 };
     }
 
     /// <summary>The length of a download (HEAD); 0 when the server does not say it within a few seconds – it is only shown.</summary>

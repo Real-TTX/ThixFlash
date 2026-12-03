@@ -99,27 +99,32 @@ internal static class SelfTest
             return Task.FromResult($"{windows.Title}, {linux.Title}, {pi.Title}");
         });
 
-        await Check("Images herunterladen (Ubuntu, Debian, Fedora, Linux Mint, Raspberry Pi from the sample catalog)", async () =>
+        await Check("Images herunterladen (the built-in catalog, every kind of source from the sample catalog, the dialog)", async () =>
         {
             CatalogService.FetchForTests = SampleCatalog.Fetch;
             try
             {
-                var counts = new List<int>();
-                foreach (var distribution in await CatalogService.LoadAsync(CatalogSection.Linux))
+                var sections = await CatalogService.LoadSectionsAsync();
+                IEnumerable<CatalogEntry> Products(IEnumerable<CatalogEntry> entries) => entries.SelectMany(entry => entry.IsFolder ? Products(entry.Children) : [entry]);
+                var products = sections.SelectMany(section => Products(section.Entries)).ToList();
+                Ensure(products.Count > 20, $"only {products.Count} products in the catalog");
+                var counts = new List<string>();
+                foreach (var id in new[] { "ubuntu-desktop", "proxmox-ve", "truenas", "opnsense", "shredos", "fedora-workstation", "tails" })
                 {
-                    var images = await CatalogService.LoadFolderAsync(distribution);
-                    Ensure(images.Count > 0 && images.All(image => image.DownloadSha256.Length == 64), $"{distribution.Name}: no images");
-                    counts.Add(images.Count);
+                    var versions = await CatalogService.VersionsAsync(products.Single(product => product.Id == id));
+                    Ensure(versions.Count > 0 && versions.All(version => version.HasChecksum && version.Url.StartsWith("https://", StringComparison.Ordinal)), $"{id}: no versions");
+                    counts.Add($"{id} {versions.Count}");
                 }
 
-                Ensure((await CatalogService.LoadAsync(CatalogSection.RaspberryPi)).Count == 3, "Raspberry Pi catalog not read");
-                Ensure((await CatalogService.LoadAsync(CatalogSection.Windows)).All(entry => entry.IsBrowserDownload), "Windows entries");
+                Ensure((await CatalogService.LoadAsync(sections.Single(section => section.ImagerUrl.Length > 0))).Count == 3, "Raspberry Pi catalog not read");
+                Ensure(products.Where(product => product.Id.StartsWith("windows", StringComparison.Ordinal)).All(product => product.IsBrowserDownload), "Windows entries");
                 var dialog = new Dialogs.CatalogDialog();
                 dialog.Show();
-                await dialog.LoadAsync(CatalogSection.Linux);
-                await dialog.OpenAsync(dialog.ListOf(CatalogSection.Linux).Entries[0]);
+                await dialog.LoadAsync("linux");
+                await dialog.OpenAsync(dialog.ListOf("linux").Entries.First(entry => entry.Name == "Ubuntu"));
+                await dialog.Resolving;
                 await Settle();
-                Ensure(dialog.ListOf(CatalogSection.Linux).Entries.Count == counts[0], "dialog does not show Ubuntu");
+                Ensure(dialog.SelectedVersion?.IsNewest == true, "dialog does not show the versions of Ubuntu");
                 dialog.Close();
                 return string.Join(", ", counts);
             }

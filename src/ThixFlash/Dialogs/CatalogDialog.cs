@@ -12,52 +12,43 @@ using ThixFlash.Core.Models;
 namespace ThixFlash.Dialogs;
 
 /// <summary>
-/// "Images herunterladen": the tabs Windows | Linux | Raspberry Pi, each a list with folders (a distribution, "Raspberry Pi OS (other)" …). The
-/// chosen entry goes to the write page: it downloads the image – or, for Windows, opens Microsoft's page and waits for the browser's download.
-/// Enter or a double click takes an entry, "Zurück" goes up a folder, Esc closes.
+/// "Images herunterladen": the tabs of the catalog (catalog/images.json: Windows | Linux | Server &amp; NAS | Werkzeuge | Raspberry Pi), each a list
+/// with folders. A product shows its versions under the list once chosen – read from its source, the newest first and preselected
+/// ("Neueste: 9.3-1"). The chosen version goes to the write page: it downloads the image – or, for Windows, opens Microsoft's page and waits for
+/// the browser's download. Enter or a double click takes an entry, "Zurück" goes up a folder, Esc closes.
 /// </summary>
 public sealed class CatalogDialog : MatWindow
 {
     private readonly TabControl _tabs = new();
-    private readonly Dictionary<CatalogSection, CatalogList> _lists = [];
+    private readonly List<CatalogSection> _sections = [];
+    private readonly Dictionary<string, CatalogList> _lists = [];
     private readonly InfoBar _message = new();
     private readonly Button _choose = PageLayout.Primary("download", "Herunterladen und wählen");
     private readonly Button _back = PageLayout.Button("back", "Zurück");
+    private readonly ComboBox _version = new() { MinWidth = 300, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _versionDetails = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+    private readonly Grid _versionRow = new() { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*"), ColumnSpacing = 12, Margin = new Thickness(0, 12, 0, 0), IsVisible = false };
+    private readonly Dictionary<CatalogEntry, IReadOnlyList<CatalogEntry>> _versions = new(ReferenceEqualityComparer.Instance);
+    private CancellationTokenSource? _resolving;
     private CatalogEntry? _chosen;
 
     internal CatalogDialog()
     {
         Title = "Images herunterladen";
-        Width = 760;
-        Height = 660;
-        MinWidth = 560;
-        MinHeight = 460;
+        Width = 780;
+        Height = 700;
+        MinWidth = 580;
+        MinHeight = 480;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
         this.Use(BackgroundProperty, "Mat.Surface");
-        var tabs = new List<TabItem>();
-        foreach (var (section, header, name) in new[]
-                 {
-                     (CatalogSection.Windows, "Windows", "Windows-Images"),
-                     (CatalogSection.Linux, "Linux", "Linux-Images"),
-                     (CatalogSection.RaspberryPi, "Raspberry Pi", "Systeme für den Raspberry Pi"),
-                 })
-        {
-            var list = new CatalogList(section, header, name);
-            list.SelectionChanged += UpdateButtons;
-            list.Activated += Take;
-            _lists[section] = list;
-            tabs.Add(new TabItem { Header = header, Content = list, Tag = section });
-        }
-
-        _tabs.ItemsSource = tabs;
         _tabs.SelectionChanged += async (_, e) =>
         {
-            // the lists inside send their SelectionChanged up through the tabs too
+            // the lists and the version box inside send their SelectionChanged up through the tabs too
             if (ReferenceEquals(e.Source, _tabs) && Current is { } list)
             {
-                UpdateButtons();
-                await LoadAsync(list.Section);
+                UpdateSelection();
+                await ShowSectionAsync(list.SectionId);
             }
         };
         _choose.Click += (_, _) => Take();
@@ -65,19 +56,32 @@ public sealed class CatalogDialog : MatWindow
         var close = new Button { Content = new IconLabel { Icon = "x", Text = "Abbrechen" }, IsCancel = true };
         close.Click += (_, _) => Close();
 
+        AutomationProperties.SetName(_version, "Version");
+        _version.SelectionChanged += (_, _) =>
+        {
+            ShowVersionDetails();
+            UpdateButtons();
+        };
+        _versionDetails.Themed("MatText.Muted");
+        var versionLabel = new TextBlock { Text = "Version", FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(_version, 1);
+        Grid.SetColumn(_versionDetails, 2);
+        _versionRow.Children.AddRange([versionLabel, _version, _versionDetails]);
+
         var heading = new TextBlock { Text = "Images herunterladen", FontSize = MatTokens.Type.FsLg, FontWeight = FontWeight.SemiBold };
         var intro = new TextBlock
         {
-            Text = "Windows lädst du auf der Seite von Microsoft im Browser herunter (Sprache wählen, herunterladen) – ThixFlash nimmt das ISO, sobald es im "
-                + "Download-Ordner liegt. Linux und die Systeme für den Raspberry Pi lädt ThixFlash selbst dorthin und prüft ihre Prüfsumme.",
+            Text = "Immer die neuesten Versionen, direkt von den Projekten: ThixFlash lädt sie in deinen Download-Ordner und prüft ihre Prüfsumme. "
+                + "Windows lädst du auf der Seite von Microsoft im Browser herunter – ThixFlash nimmt das ISO, sobald es im Download-Ordner liegt.",
             TextWrapping = TextWrapping.Wrap,
         }.Themed("MatText.Muted");
         var top = new StackPanel { Spacing = 6, Margin = new Thickness(0, 0, 0, 8), Children = { heading, intro, _message } };
-        var actions = new ActionBar { Children = { _choose, _back, close }, Margin = new Thickness(0, 12, 0, 0) };
+        var actions = new ActionBar { Children = { _choose, _back, close }, Margin = new Thickness(0, 14, 0, 0) };
         var layout = new DockPanel { Margin = new Thickness(24, 22) };
         DockPanel.SetDock(top, Dock.Top);
         DockPanel.SetDock(actions, Dock.Bottom);
-        layout.Children.AddRange([top, actions, _tabs]);
+        DockPanel.SetDock(_versionRow, Dock.Bottom);
+        layout.Children.AddRange([top, actions, _versionRow, _tabs]);
         Content = layout;
         UpdateButtons();
     }
@@ -87,38 +91,91 @@ public sealed class CatalogDialog : MatWindow
     /// <summary>"Herunterladen und wählen", "Öffnen" or "Im Browser herunterladen" – by the entry selected.</summary>
     public Button ChooseButton => _choose;
 
-    public CatalogList ListOf(CatalogSection section) => _lists[section];
+    /// <summary>The versions of the product selected (Neueste first).</summary>
+    public ComboBox VersionBox => _version;
 
-    /// <summary>Shows the dialog on the Windows tab; the entry chosen (null: closed without one).</summary>
+    /// <summary>Visible while a product is selected.</summary>
+    public Grid VersionRow => _versionRow;
+
+    /// <summary>The tabs of the catalog, by their ids.</summary>
+    public IReadOnlyList<string> SectionIds => [.. _sections.Select(section => section.Id)];
+
+    /// <summary>The reading of the versions of the product selected (done when none is read).</summary>
+    internal Task Resolving { get; private set; } = Task.CompletedTask;
+
+    public CatalogList ListOf(string sectionId) => _lists[sectionId];
+
+    /// <summary>The version chosen of the product selected.</summary>
+    public CatalogEntry? SelectedVersion => Current?.Selected is { IsProduct: true } ? (_version.SelectedItem as ComboBoxItem)?.Tag as CatalogEntry : null;
+
+    /// <summary>Shows the dialog on its first tab; the entry chosen (null: closed without one).</summary>
     public static async Task<CatalogEntry?> ChooseAsync(Window owner)
     {
         var dialog = new CatalogDialog();
-        dialog.Opened += async (_, _) => await dialog.LoadAsync(CatalogSection.Windows);
+        dialog.Opened += async (_, _) => await dialog.LoadAsync();
         await dialog.ShowDialog(owner);
         return dialog._chosen;
     }
 
     private CatalogList? Current => (_tabs.SelectedItem as TabItem)?.Content as CatalogList;
 
-    /// <summary>Switches to a tab and loads its list the first time.</summary>
-    internal async Task LoadAsync(CatalogSection section)
+    /// <summary>Reads the tabs of the catalog (once) and switches to one (the first when none is named).</summary>
+    internal async Task LoadAsync(string? sectionId = null)
     {
-        var list = _lists[section];
-        if (!ReferenceEquals(Current, list))
+        if (_sections.Count == 0)
         {
-            _tabs.SelectedItem = _tabs.Items.OfType<TabItem>().First(tab => ReferenceEquals(tab.Content, list));
+            _message.Show("Der Katalog wird geladen …", InfoSeverity.Info);
+            try
+            {
+                _sections.AddRange(await CatalogService.LoadSectionsAsync());
+                _message.Hide();
+            }
+            catch (BusinessException exception)
+            {
+                _message.Show(exception.Message, InfoSeverity.Error);
+                return;
+            }
+
+            var tabs = new List<TabItem>();
+            foreach (var section in _sections)
+            {
+                var list = new CatalogList(section.Id, section.Name, $"Images: {section.Name}");
+                list.SelectionChanged += UpdateSelection;
+                list.Activated += Take;
+                _lists[section.Id] = list;
+                tabs.Add(new TabItem { Header = section.Name, Content = list });
+            }
+
+            _tabs.ItemsSource = tabs;
         }
 
+        var id = sectionId ?? _sections.FirstOrDefault()?.Id;
+        if (id is null || !_lists.TryGetValue(id, out var target))
+        {
+            return;
+        }
+
+        if (!ReferenceEquals(Current, target))
+        {
+            _tabs.SelectedItem = _tabs.Items.OfType<TabItem>().First(tab => ReferenceEquals(tab.Content, target));
+        }
+
+        await ShowSectionAsync(id);
+    }
+
+    /// <summary>Loads the entries of a tab the first time it is shown.</summary>
+    private async Task ShowSectionAsync(string sectionId)
+    {
+        var list = _lists[sectionId];
         if (list.HasEntries || list.IsLoading)
         {
             return;
         }
 
         list.IsLoading = true;
-        _message.Show("Die Liste wird geladen …", InfoSeverity.Info);
         try
         {
-            var entries = await CatalogService.LoadAsync(section);
+            var entries = await CatalogService.LoadAsync(_sections.First(section => section.Id == sectionId));
             _message.Hide();
             list.Show(list.RootName, entries);
         }
@@ -129,7 +186,7 @@ public sealed class CatalogDialog : MatWindow
         finally
         {
             list.IsLoading = false;
-            UpdateButtons();
+            UpdateSelection();
         }
     }
 
@@ -154,6 +211,91 @@ public sealed class CatalogDialog : MatWindow
         }
     }
 
+    /// <summary>Another entry (or tab): a product shows its versions – read once, then kept while the dialog is open.</summary>
+    private void UpdateSelection()
+    {
+        var selected = Current?.Selected;
+        _versionRow.IsVisible = selected?.IsProduct == true;
+        if (selected is not { IsProduct: true } product)
+        {
+            UpdateButtons();
+            return;
+        }
+
+        if (_versions.TryGetValue(product, out var known))
+        {
+            FillVersions(known);
+            return;
+        }
+
+        Resolving = ResolveAsync(product);
+    }
+
+    private async Task ResolveAsync(CatalogEntry product)
+    {
+        _resolving?.Cancel();
+        var resolving = _resolving = new CancellationTokenSource();
+        _version.ItemsSource = null;
+        _version.IsEnabled = false;
+        _versionDetails.Text = "Die Versionen werden gelesen …";
+        UpdateButtons();
+        try
+        {
+            var versions = await CatalogService.VersionsAsync(product, resolving.Token);
+            _versions[product] = versions;
+            if (ReferenceEquals(Current?.Selected, product))
+            {
+                FillVersions(versions);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // another entry was chosen meanwhile
+        }
+        catch (BusinessException exception)
+        {
+            if (ReferenceEquals(Current?.Selected, product))
+            {
+                _versionDetails.Text = exception.Message;
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_resolving, resolving))
+            {
+                _resolving = null;
+            }
+
+            resolving.Dispose();
+            UpdateButtons();
+        }
+    }
+
+    private void FillVersions(IReadOnlyList<CatalogEntry> versions)
+    {
+        _version.ItemsSource = versions.Select(version => new ComboBoxItem { Content = version.IsNewest ? $"Neueste: {version.Version}" : version.Version, Tag = version }).ToList();
+        _version.SelectedIndex = versions.Count > 0 ? 0 : -1;
+        _version.IsEnabled = versions.Count > 1;
+        ShowVersionDetails();
+        UpdateButtons();
+    }
+
+    /// <summary>"ubuntu-26.04.1-desktop-amd64.iso · 6,0 GB · mit Prüfsumme".</summary>
+    private void ShowVersionDetails()
+    {
+        if (SelectedVersion is not { } version)
+        {
+            return;
+        }
+
+        _versionDetails.Text = string.Join(" · ", new[]
+        {
+            version.FileName,
+            version.DownloadSize > 0 ? Ui.FormatSize(version.DownloadSize) : "",
+            version.HasChecksum ? "mit Prüfsumme" : "ohne Prüfsumme",
+        }.Where(part => part.Length > 0));
+    }
+
     private async void Take()
     {
         if (Current?.Selected is not { } entry)
@@ -167,6 +309,16 @@ public sealed class CatalogDialog : MatWindow
             return;
         }
 
+        if (entry.IsProduct)
+        {
+            if (SelectedVersion is not { } version)
+            {
+                return;
+            }
+
+            entry = version;
+        }
+
         _chosen = entry;
         Close();
     }
@@ -175,14 +327,14 @@ public sealed class CatalogDialog : MatWindow
     {
         Current?.GoUp();
         _message.Hide();
-        UpdateButtons();
+        UpdateSelection();
     }
 
     private void UpdateButtons()
     {
         var selected = Current?.Selected;
         _back.IsEnabled = Current?.CanGoUp == true;
-        _choose.IsEnabled = selected is not null;
+        _choose.IsEnabled = selected is not null && (!selected.IsProduct || SelectedVersion is not null);
         if (_choose.Content is IconLabel label)
         {
             (label.Icon, label.Text) = selected switch
@@ -201,9 +353,9 @@ public sealed class CatalogList : DockPanel
     private readonly TextBlock _path = new() { TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 10, 0, 8) };
     private readonly Stack<(string Name, IReadOnlyList<CatalogEntry> Entries)> _folders = new();
 
-    public CatalogList(CatalogSection section, string rootName, string accessibleName)
+    public CatalogList(string sectionId, string rootName, string accessibleName)
     {
-        Section = section;
+        SectionId = sectionId;
         RootName = rootName;
         List.Theme = Ui.Theme("MatList");
         List.ItemContainerTheme = Ui.Theme("MatCardRow");
@@ -231,7 +383,7 @@ public sealed class CatalogList : DockPanel
     /// <summary>Enter or a double click on an entry.</summary>
     public event Action? Activated;
 
-    public CatalogSection Section { get; }
+    public string SectionId { get; }
 
     public string RootName { get; }
 
@@ -307,7 +459,7 @@ public sealed class CatalogList : DockPanel
         return row;
     }
 
-    /// <summary>"x64 · Download 5,9 GB · Prüfsumme bekannt" – what is known before the download.</summary>
+    /// <summary>"x64 · die 3 neuesten Versionen" – what is known before the source is read.</summary>
     private static string Details(CatalogEntry entry)
     {
         if (entry.IsFolder)
@@ -320,10 +472,11 @@ public sealed class CatalogList : DockPanel
         {
             entry.Architecture,
             entry.ReleaseDate,
+            entry.IsProduct ? entry.VersionCount > 1 ? $"die {entry.VersionCount} neuesten Versionen" : "die neueste Version" : "",
             entry.DownloadSize > 0 ? $"Download {Ui.FormatSize(entry.DownloadSize)}" : "",
             entry.ImageSize > 0 && entry.ImageSize != entry.DownloadSize ? $"entpackt {Ui.FormatSize(entry.ImageSize)}" : "",
             host.Length > 0 ? $"im Browser auf {host}" : "",
-            entry.DownloadSha256.Length > 0 || entry.ImageSha256.Length > 0 ? "mit Prüfsumme" : "",
+            !entry.IsProduct && entry.HasChecksum ? "mit Prüfsumme" : "",
             entry.SupportsSetup ? "Einrichtung möglich" : "",
         }.Where(part => part.Length > 0));
     }

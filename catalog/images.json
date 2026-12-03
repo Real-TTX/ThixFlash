@@ -1,0 +1,448 @@
+{
+  "format": 1,
+  "sections": [
+    {
+      "id": "windows",
+      "name": "Windows",
+      "entries": [
+        {
+          "id": "windows-11",
+          "name": "Windows 11",
+          "description": "Für PCs mit Intel- oder AMD-Prozessor – Home, Pro und Education in einem ISO.",
+          "architecture": "x64",
+          "source": { "kind": "browser", "page": "https://www.microsoft.com/{locale}/software-download/windows11", "files": ["Win11_*x64*.iso"] }
+        },
+        {
+          "id": "windows-11-arm",
+          "name": "Windows 11 für Arm",
+          "description": "Für PCs mit Arm-Prozessor (Snapdragon) – Home, Pro und Education in einem ISO.",
+          "architecture": "Arm64",
+          "source": { "kind": "browser", "page": "https://www.microsoft.com/{locale}/software-download/windows11arm64", "files": ["Win11_*Arm64*.iso"] }
+        },
+        {
+          "id": "windows-10",
+          "name": "Windows 10",
+          "description": "Microsoft pflegt Windows 10 seit Oktober 2025 nicht mehr. Unter Windows zeigt die Seite das Media Creation Tool: dort „ISO-Datei“ wählen und im Download-Ordner speichern.",
+          "architecture": "x64",
+          "source": { "kind": "browser", "page": "https://www.microsoft.com/{locale}/software-download/windows10ISO", "files": ["Win10_*.iso", "Windows*.iso"] }
+        }
+      ]
+    },
+    {
+      "id": "linux",
+      "name": "Linux",
+      "entries": [
+        {
+          "name": "Ubuntu",
+          "description": "Desktop und Server – die Versionen, die Ubuntu noch pflegt.",
+          "entries": [
+            {
+              "id": "ubuntu-desktop",
+              "name": "Ubuntu Desktop",
+              "description": "Zum Ausprobieren ohne Installation und zum Installieren.",
+              "architecture": "x64",
+              "versions": 2,
+              "source": {
+                "kind": "text",
+                "releases": {
+                  "url": "https://changelogs.ubuntu.com/meta-release",
+                  "pattern": "^Dist: (?<dist>\\S+)\\nName: (?<codename>[^\\n]+)\\nVersion: (?<release>[\\d.]+)(?<lts> LTS)?\\nDate: [^\\n]*\\nSupported: 1$"
+                },
+                "url": "https://releases.ubuntu.com/{dist}/SHA256SUMS",
+                "pattern": "^(?<sha256>[0-9a-f]{64}) \\*(?<file>ubuntu-(?<version>[\\d.]+)-desktop-amd64\\.iso)$",
+                "distinct": "dist",
+                "label": "{version}{lts} ({codename})"
+              }
+            },
+            {
+              "id": "ubuntu-server",
+              "name": "Ubuntu Server",
+              "description": "Zum Installieren auf einem Server, ohne Desktop.",
+              "architecture": "x64",
+              "versions": 2,
+              "source": {
+                "kind": "text",
+                "releases": {
+                  "url": "https://changelogs.ubuntu.com/meta-release",
+                  "pattern": "^Dist: (?<dist>\\S+)\\nName: (?<codename>[^\\n]+)\\nVersion: (?<release>[\\d.]+)(?<lts> LTS)?\\nDate: [^\\n]*\\nSupported: 1$"
+                },
+                "url": "https://releases.ubuntu.com/{dist}/SHA256SUMS",
+                "pattern": "^(?<sha256>[0-9a-f]{64}) \\*(?<file>ubuntu-(?<version>[\\d.]+)-live-server-amd64\\.iso)$",
+                "distinct": "dist",
+                "label": "{version}{lts} ({codename})"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Debian",
+          "description": "Netinstall und die Live-Systeme mit GNOME, KDE Plasma, Xfce und Cinnamon.",
+          "entries": [
+            {
+              "id": "debian-netinst",
+              "name": "Debian Netinstall",
+              "description": "Das kleine Installations-Image: die Pakete kommen während der Installation aus dem Netz.",
+              "architecture": "x64",
+              "source": {
+                "kind": "text",
+                "url": "https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/SHA256SUMS",
+                "pattern": "^(?<sha256>[0-9a-f]{64})  (?<file>debian-(?<version>[\\d.]+)-amd64-netinst\\.iso)$"
+              }
+            },
+            {
+              "id": "debian-netinst-arm64",
+              "name": "Debian Netinstall für Arm",
+              "description": "Das kleine Installations-Image für PCs und Server mit Arm-Prozessor.",
+              "architecture": "Arm64",
+              "source": {
+                "kind": "text",
+                "url": "https://cdimage.debian.org/debian-cd/current/arm64/iso-cd/SHA256SUMS",
+                "pattern": "^(?<sha256>[0-9a-f]{64})  (?<file>debian-(?<version>[\\d.]+)-arm64-netinst\\.iso)$"
+              }
+            },
+            {
+              "id": "debian-live-gnome",
+              "name": "Debian Live mit GNOME",
+              "description": "Zum Ausprobieren ohne Installation – mit dem Installer, der Debian auf den PC bringt.",
+              "architecture": "x64",
+              "source": {
+                "kind": "text",
+                "url": "https://cdimage.debian.org/debian-cd/current-live/amd64/iso-hybrid/SHA256SUMS",
+                "pattern": "^(?<sha256>[0-9a-f]{64})  (?<file>debian-live-(?<version>[\\d.]+)-amd64-gnome\\.iso)$"
+              }
+            },
+            {
+              "id": "debian-live-kde",
+              "name": "Debian Live mit KDE Plasma",
+              "description": "Zum Ausprobieren ohne Installation – mit dem Installer, der Debian auf den PC bringt.",
+              "architecture": "x64",
+              "source": {
+                "kind": "text",
+                "url": "https://cdimage.debian.org/debian-cd/current-live/amd64/iso-hybrid/SHA256SUMS",
+                "pattern": "^(?<sha256>[0-9a-f]{64})  (?<file>debian-live-(?<version>[\\d.]+)-amd64-kde\\.iso)$"
+              }
+            },
+            {
+              "id": "debian-live-xfce",
+              "name": "Debian Live mit Xfce",
+              "description": "Leicht, auch für ältere PCs – zum Ausprobieren und Installieren.",
+              "architecture": "x64",
+              "source": {
+                "kind": "text",
+                "url": "https://cdimage.debian.org/debian-cd/current-live/amd64/iso-hybrid/SHA256SUMS",
+                "pattern": "^(?<sha256>[0-9a-f]{64})  (?<file>debian-live-(?<version>[\\d.]+)-amd64-xfce\\.iso)$"
+              }
+            },
+            {
+              "id": "debian-live-cinnamon",
+              "name": "Debian Live mit Cinnamon",
+              "description": "Zum Ausprobieren ohne Installation – mit dem Installer, der Debian auf den PC bringt.",
+              "architecture": "x64",
+              "source": {
+                "kind": "text",
+                "url": "https://cdimage.debian.org/debian-cd/current-live/amd64/iso-hybrid/SHA256SUMS",
+                "pattern": "^(?<sha256>[0-9a-f]{64})  (?<file>debian-live-(?<version>[\\d.]+)-amd64-cinnamon\\.iso)$"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Fedora",
+          "description": "Workstation, KDE Plasma Desktop und Server.",
+          "entries": [
+            {
+              "id": "fedora-workstation",
+              "name": "Fedora Workstation",
+              "description": "Fedora mit GNOME – zum Ausprobieren ohne Installation und zum Installieren.",
+              "architecture": "x64",
+              "versions": 2,
+              "source": {
+                "kind": "json", "url": "https://fedoraproject.org/releases.json",
+                "match": { "version": "^\\d+$", "variant": "^Workstation$", "arch": "^x86_64$", "link": "-Live-.*\\.iso$" },
+                "version": "version", "download": "link", "sha256": "sha256", "size": "size"
+              }
+            },
+            {
+              "id": "fedora-workstation-arm64",
+              "name": "Fedora Workstation für Arm",
+              "description": "Fedora mit GNOME für PCs mit Arm-Prozessor.",
+              "architecture": "Arm64",
+              "versions": 2,
+              "source": {
+                "kind": "json", "url": "https://fedoraproject.org/releases.json",
+                "match": { "version": "^\\d+$", "variant": "^Workstation$", "arch": "^aarch64$", "link": "-Live-.*\\.iso$" },
+                "version": "version", "download": "link", "sha256": "sha256", "size": "size"
+              }
+            },
+            {
+              "id": "fedora-kde",
+              "name": "Fedora KDE Plasma Desktop",
+              "description": "Fedora mit KDE Plasma – zum Ausprobieren ohne Installation und zum Installieren.",
+              "architecture": "x64",
+              "versions": 2,
+              "source": {
+                "kind": "json", "url": "https://fedoraproject.org/releases.json",
+                "match": { "version": "^\\d+$", "variant": "^KDE$", "arch": "^x86_64$", "link": "-KDE-Desktop-Live-.*\\.iso$" },
+                "version": "version", "download": "link", "sha256": "sha256", "size": "size"
+              }
+            },
+            {
+              "id": "fedora-server",
+              "name": "Fedora Server",
+              "description": "Das vollständige Installations-Image für Server.",
+              "architecture": "x64",
+              "versions": 2,
+              "source": {
+                "kind": "json", "url": "https://fedoraproject.org/releases.json",
+                "match": { "version": "^\\d+$", "variant": "^Server$", "arch": "^x86_64$", "link": "-Server-dvd-.*\\.iso$" },
+                "version": "version", "download": "link", "sha256": "sha256", "size": "size"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Linux Mint",
+          "description": "Cinnamon, MATE und Xfce.",
+          "entries": [
+            {
+              "id": "linuxmint-cinnamon",
+              "name": "Linux Mint Cinnamon",
+              "description": "Die Hauptausgabe – zum Ausprobieren ohne Installation und zum Installieren.",
+              "architecture": "x64",
+              "versions": 2,
+              "source": {
+                "kind": "text",
+                "releases": { "url": "https://mirrors.edge.kernel.org/linuxmint/stable/", "pattern": "href=\"(?<release>\\d+(?:\\.\\d+)*)/\"" },
+                "url": "https://mirrors.edge.kernel.org/linuxmint/stable/{release}/sha256sum.txt",
+                "pattern": "^(?<sha256>[0-9a-f]{64}) \\*(?<file>linuxmint-(?<version>[\\d.]+)-cinnamon-64bit\\.iso)$"
+              }
+            },
+            {
+              "id": "linuxmint-mate",
+              "name": "Linux Mint MATE",
+              "description": "Mit dem klassischen Desktop MATE.",
+              "architecture": "x64",
+              "source": {
+                "kind": "text",
+                "releases": { "url": "https://mirrors.edge.kernel.org/linuxmint/stable/", "pattern": "href=\"(?<release>\\d+(?:\\.\\d+)*)/\"" },
+                "url": "https://mirrors.edge.kernel.org/linuxmint/stable/{release}/sha256sum.txt",
+                "pattern": "^(?<sha256>[0-9a-f]{64}) \\*(?<file>linuxmint-(?<version>[\\d.]+)-mate-64bit\\.iso)$"
+              }
+            },
+            {
+              "id": "linuxmint-xfce",
+              "name": "Linux Mint Xfce",
+              "description": "Mit Xfce – leicht, auch für ältere PCs.",
+              "architecture": "x64",
+              "source": {
+                "kind": "text",
+                "releases": { "url": "https://mirrors.edge.kernel.org/linuxmint/stable/", "pattern": "href=\"(?<release>\\d+(?:\\.\\d+)*)/\"" },
+                "url": "https://mirrors.edge.kernel.org/linuxmint/stable/{release}/sha256sum.txt",
+                "pattern": "^(?<sha256>[0-9a-f]{64}) \\*(?<file>linuxmint-(?<version>[\\d.]+)-xfce-64bit\\.iso)$"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Kali Linux",
+          "description": "Für Sicherheitstests: Installer und Live-System.",
+          "entries": [
+            {
+              "id": "kali-installer",
+              "name": "Kali Linux Installer",
+              "description": "Installiert Kali mit allen üblichen Werkzeugen.",
+              "architecture": "x64",
+              "source": {
+                "kind": "text",
+                "url": "https://cdimage.kali.org/current/SHA256SUMS",
+                "pattern": "^(?<sha256>[0-9a-f]{64})  (?<file>kali-linux-(?<version>[\\d.]+)-installer-amd64\\.iso)$"
+              }
+            },
+            {
+              "id": "kali-live",
+              "name": "Kali Linux Live",
+              "description": "Startet Kali vom Stick, ohne etwas zu installieren.",
+              "architecture": "x64",
+              "source": {
+                "kind": "text",
+                "url": "https://cdimage.kali.org/current/SHA256SUMS",
+                "pattern": "^(?<sha256>[0-9a-f]{64})  (?<file>kali-linux-(?<version>[\\d.]+)-live-amd64\\.iso)$"
+              }
+            }
+          ]
+        },
+        {
+          "id": "archlinux",
+          "name": "Arch Linux",
+          "description": "Das monatliche Installations-Image – für alle, die ihr System selbst zusammenstellen.",
+          "architecture": "x64",
+          "source": {
+            "kind": "text",
+            "url": "https://geo.mirror.pkgbuild.com/iso/latest/sha256sums.txt",
+            "pattern": "^(?<sha256>[0-9a-f]{64})  (?<file>archlinux-(?<version>\\d{4}\\.\\d{2}\\.\\d{2})-x86_64\\.iso)$"
+          }
+        },
+        {
+          "id": "tails",
+          "name": "Tails",
+          "description": "Das Live-System für Privatsphäre: startet vom Stick, geht über Tor ins Netz und vergisst alles beim Ausschalten.",
+          "architecture": "x64",
+          "source": {
+            "kind": "json", "url": "https://tails.net/install/v2/Tails/amd64/stable/latest.json",
+            "items": "installations.installation-paths.target-files",
+            "match": { "url": "\\.img$" },
+            "versionPattern": "tails-amd64-(?<version>[\\d.]+)\\.img$",
+            "download": "url", "sha256": "sha256", "size": "size"
+          }
+        }
+      ]
+    },
+    {
+      "id": "server",
+      "name": "Server & NAS",
+      "entries": [
+        {
+          "id": "proxmox-ve",
+          "name": "Proxmox VE",
+          "description": "Virtualisierung mit KVM und Containern (LXC), verwaltet im Browser.",
+          "architecture": "x64",
+          "versions": 3,
+          "source": {
+            "kind": "text",
+            "url": "https://enterprise.proxmox.com/iso/SHA256SUMS",
+            "pattern": "^(?<sha256>[0-9a-f]{64})  (?<file>proxmox-ve_(?<version>\\d+\\.\\d+-\\d+)\\.iso)$"
+          }
+        },
+        {
+          "id": "proxmox-backup-server",
+          "name": "Proxmox Backup Server",
+          "description": "Sicherungen für Proxmox VE, Container und Computer – mit Deduplizierung.",
+          "architecture": "x64",
+          "versions": 3,
+          "source": {
+            "kind": "text",
+            "url": "https://enterprise.proxmox.com/iso/SHA256SUMS",
+            "pattern": "^(?<sha256>[0-9a-f]{64})  (?<file>proxmox-backup-server_(?<version>\\d+\\.\\d+-\\d+)\\.iso)$"
+          }
+        },
+        {
+          "id": "truenas",
+          "name": "TrueNAS Community Edition",
+          "description": "Das NAS-System mit ZFS: Freigaben, Snapshots, Apps und virtuelle Maschinen.",
+          "architecture": "x64",
+          "versions": 3,
+          "source": {
+            "kind": "text",
+            "url": "https://download.sys.truenas.net/",
+            "pattern": "href=\"(?<path>TrueNAS-(?:SCALE-)?(?<train>[A-Za-z0-9]+)/(?<version>\\d+(?:\\.\\d+)+)/(?<file>TrueNAS-(?:SCALE-)?\\k<version>\\.iso))\"",
+            "download": "https://download.sys.truenas.net/{path}",
+            "checksum": "https://download.sys.truenas.net/{path}.sha256",
+            "distinct": "train"
+          }
+        },
+        {
+          "id": "opnsense",
+          "name": "OPNsense",
+          "description": "Firewall und Router auf FreeBSD – das Image für den USB-Stick (VGA).",
+          "architecture": "x64",
+          "versions": 2,
+          "source": {
+            "kind": "text",
+            "releases": { "url": "https://pkg.opnsense.org/releases/", "pattern": "href=\"(?<release>\\d+\\.\\d+)/\"" },
+            "url": "https://pkg.opnsense.org/releases/{release}/",
+            "pattern": "href=\"(?<file>OPNsense-(?<version>[\\d.]+)-vga-amd64\\.img\\.bz2)\"",
+            "checksum": "https://pkg.opnsense.org/releases/{release}/OPNsense-{version}-checksums-amd64.sha256"
+          }
+        },
+        {
+          "id": "home-assistant-os",
+          "name": "Home Assistant OS",
+          "description": "Die Hausautomation als eigenes System für einen PC oder Mini-PC.",
+          "architecture": "x64",
+          "versions": 2,
+          "source": { "kind": "github", "repo": "home-assistant/operating-system", "asset": "^haos_generic-x86-64-(?<version>\\d+\\.\\d+)\\.img\\.xz$" }
+        }
+      ]
+    },
+    {
+      "id": "tools",
+      "name": "Werkzeuge",
+      "entries": [
+        {
+          "id": "shredos",
+          "name": "ShredOS",
+          "description": "Festplatten und SSDs sicher löschen (nwipe): startet vom Stick, löscht alle gewählten Laufwerke mit Protokoll.",
+          "architecture": "x64",
+          "versions": 2,
+          "source": { "kind": "github", "repo": "PartialVolume/shredos.x86_64", "asset": "^shredos-[\\d.]+_\\d+_x86-64_v(?<version>[\\d.]+)_\\d+\\.img$" }
+        },
+        {
+          "id": "gparted-live",
+          "name": "GParted Live",
+          "description": "Partitionen anlegen, verschieben, vergrößern und reparieren – ohne installiertes System.",
+          "architecture": "x64",
+          "source": {
+            "kind": "text",
+            "url": "https://sourceforge.net/projects/gparted/rss?path=/gparted-live-stable",
+            "pattern": "/gparted-live-stable/(?<version>\\d+\\.\\d+\\.\\d+-\\d+)/(?<file>gparted-live-\\k<version>-amd64\\.iso)(?=[\\]/<])",
+            "download": "https://downloads.sourceforge.net/project/gparted/gparted-live-stable/{version}/{file}",
+            "checksum": "https://gparted.org/gparted-live/stable/CHECKSUMS.TXT"
+          }
+        },
+        {
+          "id": "clonezilla-live",
+          "name": "Clonezilla Live",
+          "description": "Festplatten und Partitionen klonen und als Image sichern.",
+          "architecture": "x64",
+          "source": {
+            "kind": "text",
+            "url": "https://sourceforge.net/projects/clonezilla/rss?path=/clonezilla_live_stable",
+            "pattern": "/clonezilla_live_stable/(?<version>\\d+\\.\\d+\\.\\d+-\\d+)/(?<file>clonezilla-live-\\k<version>-amd64\\.iso)(?=[\\]/<])",
+            "download": "https://downloads.sourceforge.net/project/clonezilla/clonezilla_live_stable/{version}/{file}",
+            "checksum": "https://clonezilla.org/downloads/stable/data/CHECKSUMS.TXT"
+          }
+        },
+        {
+          "id": "rescuezilla",
+          "name": "Rescuezilla",
+          "description": "Sichern, Wiederherstellen und Klonen mit einer einfachen Oberfläche – kompatibel mit Clonezilla.",
+          "architecture": "x64",
+          "versions": 2,
+          "source": { "kind": "github", "repo": "rescuezilla/rescuezilla", "asset": "^rescuezilla-(?<version>[\\d.]+)-64bit\\.\\w+\\.iso$", "pick": "last" }
+        },
+        {
+          "id": "systemrescue",
+          "name": "SystemRescue",
+          "description": "Das Live-System zum Reparieren: Dateisysteme prüfen, Daten retten, Passwörter zurücksetzen.",
+          "architecture": "x64",
+          "versions": 2,
+          "source": {
+            "kind": "text",
+            "url": "https://sourceforge.net/projects/systemrescuecd/rss?path=/sysresccd-x86",
+            "pattern": "/sysresccd-x86/(?<version>\\d+\\.\\d+)/(?<file>systemrescue-\\k<version>-amd64\\.iso)(?=[\\]/<])",
+            "download": "https://downloads.sourceforge.net/project/systemrescuecd/sysresccd-x86/{version}/{file}",
+            "checksum": "https://downloads.sourceforge.net/project/systemrescuecd/sysresccd-x86/{version}/{file}.sha256"
+          }
+        },
+        {
+          "id": "memtest86plus",
+          "name": "Memtest86+",
+          "description": "Den Arbeitsspeicher prüfen: startet vom Stick und testet den RAM gründlich.",
+          "architecture": "x64",
+          "source": {
+            "kind": "text",
+            "url": "https://memtest.org/",
+            "pattern": "href=\"/download/v(?<version>[\\d.]+)/(?<file>mt86plus_\\k<version>_x86_64\\.iso\\.zip)\"",
+            "download": "https://memtest.org/download/v{version}/{file}",
+            "checksum": "https://memtest.org/download/v{version}/sha256sum.txt"
+          }
+        }
+      ]
+    },
+    {
+      "id": "raspberrypi",
+      "name": "Raspberry Pi",
+      "source": { "kind": "raspberrypi", "url": "https://downloads.raspberrypi.com/os_list_imagingutility_v4.json" }
+    }
+  ]
+}

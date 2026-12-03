@@ -465,7 +465,61 @@ public sealed class CoreTests : IDisposable
     // ---- The catalog ---------------------------------------------------------------------------------------------------
 
     [Fact]
-    public async Task The_catalog_lists_systems_and_folders_but_not_the_imagers_own_actions()
+    public async Task The_catalog_of_the_repository_has_its_tabs_folders_and_products_and_the_built_in_copy_stands_in()
+    {
+        CatalogService.FetchForTests = SampleCatalog.Fetch;
+        var sections = await CatalogService.LoadSectionsAsync();
+        Assert.Equal(["Windows", "Linux", "Server & NAS", "Werkzeuge", "Raspberry Pi"], sections.Select(section => section.Name));
+        Assert.Equal(CatalogService.CatalogUrl, sections[^1].ImagerUrl);
+        var linux = sections.Single(section => section.Id == "linux");
+        Assert.Equal(["Ubuntu", "Debian", "Fedora", "Linux Mint", "Kali Linux", "Arch Linux", "Tails"], linux.Entries.Select(entry => entry.Name));
+        Assert.Equal(["Ubuntu Desktop", "Ubuntu Server"], linux.Entries[0].Children.Select(entry => entry.Name));
+        Assert.True(linux.Entries[0].IsFolder);
+        Assert.True(linux.Entries[0].Children[0].IsProduct);
+        Assert.Equal(2, linux.Entries[0].Children[0].VersionCount);
+
+        // every product of the catalog has an id of its own and a source this ThixFlash reads
+        IEnumerable<CatalogEntry> Products(IEnumerable<CatalogEntry> entries) => entries.SelectMany(entry => entry.IsFolder ? Products(entry.Children) : [entry]);
+        var products = sections.SelectMany(section => Products(section.Entries)).ToList();
+        Assert.Equal(products.Count, products.Select(product => product.Id).Distinct().Count());
+        Assert.All(products, product => Assert.True(product.IsProduct || product.IsBrowserDownload, product.Name));
+        Assert.Contains(products, product => product.Id == "proxmox-ve");
+        Assert.Contains(products, product => product.Id == "truenas");
+        Assert.Contains(products, product => product.Id == "shredos");
+
+        // the built-in copy: without network and without a copy of the last time, with a catalog of a newer format, with a broken one
+        var cache = Path.Combine(AppPaths.DataDirectory, "catalog");
+        foreach (Func<string, string> fetch in new Func<string, string>[]
+                 {
+                     _ => throw new HttpRequestException("offline"),
+                     _ => """{"format":2,"sections":[]}""",
+                     _ => "{ not json",
+                 })
+        {
+            if (Directory.Exists(cache))
+            {
+                Directory.Delete(cache, recursive: true);
+            }
+
+            CatalogService.FetchForTests = fetch;
+            Assert.Equal(5, (await CatalogService.LoadSectionsAsync()).Count);
+        }
+
+        // a kind of source this ThixFlash does not know is left out, the rest stays
+        var newer = CatalogFile.Parse("""
+            {"format":1,"sections":[{"id":"x","name":"X","entries":[
+              {"id":"a","name":"A","source":{"kind":"torrent","url":"https://example.com/a"}},
+              {"id":"b","name":"B","source":{"kind":"text","url":"https://example.com/SHA256SUMS","pattern":"(?<file>b-(?<version>\\d+)\\.iso)"}}]}]}
+            """, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal("B", Assert.Single(Assert.Single(newer).Entries).Name);
+
+        AccessPolicy.UsePolicyReaderForTests(name => name == "DisableDownloads");
+        await Assert.ThrowsAsync<BusinessException>(() => CatalogService.LoadSectionsAsync());
+        await Assert.ThrowsAsync<BusinessException>(() => CatalogService.VersionsAsync(products[3]));
+    }
+
+    [Fact]
+    public async Task The_list_of_the_raspberry_pi_imager_has_systems_and_folders_but_not_its_own_actions()
     {
         CatalogService.FetchForTests = url => url == CatalogService.CatalogUrl
             ? """
@@ -479,7 +533,8 @@ public sealed class CoreTests : IDisposable
               ]}
               """
             : """[{"name":"Raspberry Pi OS Lite (32-bit)","url":"https://downloads.raspberrypi.com/lite.img.xz","init_format":"systemd"}]""";
-        var entries = await CatalogService.LoadAsync(CatalogSection.RaspberryPi);
+        var pi = new CatalogSection { Id = "raspberrypi", Name = "Raspberry Pi", ImagerUrl = CatalogService.CatalogUrl };
+        var entries = await CatalogService.LoadAsync(pi);
         Assert.Equal(["Raspberry Pi OS (64-bit)", "Raspberry Pi OS (other)", "Misc utility images"], entries.Select(entry => entry.Name));
         var os = entries[0];
         Assert.Equal("2024-11-19-raspios-bookworm-arm64.img.xz", os.FileName);
@@ -491,94 +546,141 @@ public sealed class CoreTests : IDisposable
 
         // without network: the list of the last time
         CatalogService.FetchForTests = _ => throw new HttpRequestException("offline");
-        Assert.Equal(3, (await CatalogService.LoadAsync(CatalogSection.RaspberryPi)).Count);
+        Assert.Equal(3, (await CatalogService.LoadAsync(pi)).Count);
         await Assert.ThrowsAsync<BusinessException>(() => CatalogService.LoadFolderAsync(new CatalogEntry { Name = "Neu", ChildrenUrl = "https://downloads.raspberrypi.com/os_list_new.json" }));
 
         AccessPolicy.UsePolicyReaderForTests(name => name == "DisableDownloads");
-        foreach (var section in Enum.GetValues<CatalogSection>())
-        {
-            await Assert.ThrowsAsync<BusinessException>(() => CatalogService.LoadAsync(section));
-        }
+        await Assert.ThrowsAsync<BusinessException>(() => CatalogService.LoadAsync(pi));
     }
 
     [Fact]
-    public async Task Linux_comes_in_its_newest_releases_from_the_distributions_with_their_checksums()
+    public async Task Text_sources_find_the_newest_versions_in_checksum_files_and_listings()
     {
         CatalogService.FetchForTests = SampleCatalog.Fetch;
-        var distributions = await CatalogService.LoadAsync(CatalogSection.Linux);
-        Assert.Equal(["Ubuntu", "Debian", "Fedora", "Linux Mint"], distributions.Select(entry => entry.Name));
-        Assert.All(distributions, distribution => Assert.True(distribution.IsFolder));
-        async Task<IReadOnlyList<CatalogEntry>> Open(string name) => await CatalogService.LoadFolderAsync(distributions.Single(entry => entry.Name == name));
+        var products = await ProductsAsync();
+        async Task<IReadOnlyList<CatalogEntry>> Versions(string id) => await CatalogService.VersionsAsync(products[id]);
 
-        // Ubuntu: the two newest releases still supported (25.10 is not), each in its newest point release
-        var ubuntu = await Open("Ubuntu");
-        Assert.Equal(
-            ["Ubuntu 26.04.1 LTS Desktop", "Ubuntu 26.04.1 LTS Server", "Ubuntu 24.04.3 LTS Desktop", "Ubuntu 24.04.3 LTS Server"],
-            ubuntu.Select(entry => entry.Name));
+        // Ubuntu: the releases still supported first (25.10 is not), the newest point release of each; named with LTS and the code name
+        var ubuntu = await Versions("ubuntu-desktop");
+        Assert.Equal(["26.04.1 LTS (Resolute Raccoon)", "24.04.3 LTS (Noble Numbat)"], ubuntu.Select(version => version.Version));
         Assert.Equal("https://releases.ubuntu.com/resolute/ubuntu-26.04.1-desktop-amd64.iso", ubuntu[0].Url);
-        Assert.Equal("601e30fbf5d97759367c632e2c33630665039b7e2158fd068403da3ccf1bda1f", ubuntu[0].DownloadSha256);
+        Assert.Equal(SampleCatalog.Sha(4), ubuntu[0].DownloadSha256);
         Assert.Equal(ubuntu[0].DownloadSha256, ubuntu[0].ImageSha256);
-        Assert.Equal("x64", ubuntu[0].Architecture);
-        Assert.StartsWith("Resolute Raccoon", ubuntu[0].Description);
+        Assert.Equal([true, false], ubuntu.Select(version => version.IsNewest));
+        Assert.Equal("Ubuntu Desktop", ubuntu[0].Name);
+        Assert.Equal("ubuntu-desktop", ubuntu[0].Id);
+        Assert.Equal("https://releases.ubuntu.com/noble/ubuntu-24.04.3-live-server-amd64.iso", (await Versions("ubuntu-server"))[1].Url);
 
-        // Debian: netinst for PCs and Arm, the live systems with their desktops (not Edu, Mac, Junior or the lists beside the images)
-        var debian = await Open("Debian");
-        Assert.Equal(
-            ["Debian 13.8 Netinstall", "Debian 13.8 Netinstall", "Debian 13.8 Live mit GNOME", "Debian 13.8 Live mit KDE Plasma", "Debian 13.8 Live mit Xfce", "Debian 13.8 Live mit Cinnamon"],
-            debian.Select(entry => entry.Name));
-        Assert.Equal(["x64", "Arm64"], debian.Take(2).Select(entry => entry.Architecture));
-        Assert.Equal("https://cdimage.debian.org/debian-cd/current/arm64/iso-cd/debian-13.8.0-arm64-netinst.iso", debian[1].Url);
-        Assert.Equal("https://cdimage.debian.org/debian-cd/current-live/amd64/iso-hybrid/debian-live-13.8.0-amd64-gnome.iso", debian[2].Url);
+        // Linux Mint: the two newest release folders of the mirror (22.3 after 22.2 and 22), each with its checksums; no edge image
+        var mint = await Versions("linuxmint-cinnamon");
+        Assert.Equal(["22.3", "22.2"], mint.Select(version => version.Version));
+        Assert.Equal("https://mirrors.edge.kernel.org/linuxmint/stable/22.2/linuxmint-22.2-cinnamon-64bit.iso", mint[1].Url);
+        Assert.Equal(SampleCatalog.Sha(10), mint[0].DownloadSha256);
 
-        // Fedora: the newest release (not the beta), with its sizes
-        var fedora = await Open("Fedora");
-        Assert.Equal(
-            ["Fedora 45 Workstation", "Fedora 45 Workstation", "Fedora 45 KDE Plasma Desktop", "Fedora 45 KDE Plasma Desktop", "Fedora 45 Server", "Fedora 45 Server"],
-            fedora.Select(entry => entry.Name));
-        Assert.Equal(["x64", "Arm64", "x64", "Arm64", "x64", "Arm64"], fedora.Select(entry => entry.Architecture));
-        Assert.Equal(2925092864, fedora[0].DownloadSize);
-        Assert.EndsWith("Fedora-Server-dvd-x86_64-45-1.4.iso", fedora[4].Url);
+        // Proxmox: one SHA256SUMS for every product and version – PCs only (not arm64), the three newest
+        var proxmox = await Versions("proxmox-ve");
+        Assert.Equal(["9.3-1", "9.2-1", "9.1-1"], proxmox.Select(version => version.Version));
+        Assert.Equal("https://enterprise.proxmox.com/iso/proxmox-ve_9.3-1.iso", proxmox[0].Url);
+        Assert.Equal(["4.1-1", "4.0-1"], (await Versions("proxmox-backup-server")).Select(version => version.Version));
 
-        // Linux Mint: the newest release folder of the mirror (22.3 after 22.2 and 22), without the edge image
-        Assert.Equal("22.3", LinuxCatalog.NewestLinuxMint(SampleCatalog.LinuxMintListing));
-        var mint = await Open("Linux Mint");
-        Assert.Equal(["Linux Mint 22.3 Cinnamon", "Linux Mint 22.3 MATE", "Linux Mint 22.3 Xfce"], mint.Select(entry => entry.Name));
-        Assert.Equal("https://mirrors.edge.kernel.org/linuxmint/stable/22.3/linuxmint-22.3-cinnamon-64bit.iso", mint[0].Url);
+        // TrueNAS: the listing (no beta), the newest of each train, the checksum beside the file – read only before the download
+        var truenas = await Versions("truenas");
+        Assert.Equal(["25.10.8", "25.04.2.6", "24.10.2.4"], truenas.Select(version => version.Version));
+        Assert.Equal("https://download.sys.truenas.net/TrueNAS-SCALE-Goldeye/25.10.8/TrueNAS-SCALE-25.10.8.iso", truenas[0].Url);
+        Assert.Equal("", truenas[0].DownloadSha256);
+        Assert.Equal(truenas[0].Url + ".sha256", truenas[0].ChecksumUrl);
+        Assert.True(truenas[0].HasChecksum);
 
-        Assert.All([.. ubuntu, .. debian, .. fedora, .. mint], entry =>
-        {
-            Assert.False(entry.IsFolder);
-            Assert.Matches("^[0-9a-f]{64}$", entry.DownloadSha256);
-            Assert.EndsWith(".iso", entry.FileName);
-        });
+        // OPNsense: the releases, then the folder of each (26.1 holds 26.1.6) with its checksums in BSD style beside the image
+        var opnsense = await Versions("opnsense");
+        Assert.Equal(["26.7", "26.1.6"], opnsense.Select(version => version.Version));
+        Assert.Equal("https://pkg.opnsense.org/releases/26.7/OPNsense-26.7-vga-amd64.img.bz2", opnsense[0].Url);
+        Assert.Equal("https://pkg.opnsense.org/releases/26.1/OPNsense-26.1.6-checksums-amd64.sha256", opnsense[1].ChecksumUrl);
+        Assert.Equal(SampleCatalog.Sha(42), ImageResolver.ChecksumFor(SampleCatalog.Fetch(opnsense[0].ChecksumUrl), opnsense[0].FileName));
+        Assert.Equal("", opnsense[0].ImageSha256); // packed: the checksum is the one of the download only
 
-        // without network: the copy of the last time – and a source never reached says so
+        // a source that is not reachable says so; the one of the last time stands in
         CatalogService.FetchForTests = _ => throw new HttpRequestException("offline");
-        Assert.Equal(4, (await Open("Ubuntu")).Count);
-        Directory.Delete(Path.Combine(AppPaths.DataDirectory, "catalog"), recursive: true);
-        var error = await Assert.ThrowsAsync<BusinessException>(() => Open("Fedora"));
-        Assert.Equal("Fedora ist nicht erreichbar – ist der Computer online?", error.Message);
+        Assert.Equal(3, (await Versions("proxmox-ve")).Count);
+        var error = await Assert.ThrowsAsync<BusinessException>(() => Versions("kali-live"));
+        Assert.Equal("Kali Linux Live ist nicht erreichbar – ist der Computer online?", error.Message);
     }
 
     [Fact]
-    public void Versions_are_ordered_by_their_numbers()
+    public async Task GitHub_and_json_sources_name_their_versions_with_checksum_and_size()
     {
-        var order = LinuxCatalog.VersionOrder.Instance;
+        CatalogService.FetchForTests = SampleCatalog.Fetch;
+        var products = await ProductsAsync();
+
+        // ShredOS: the releases (no pre-release), the image for PCs (not i686, not the lite one), GitHub's SHA-256 and size
+        var shredos = await CatalogService.VersionsAsync(products["shredos"]);
+        Assert.Equal(["0.43.1", "0.42"], shredos.Select(version => version.Version));
+        Assert.Equal("shredos-2025.11_32_x86-64_v0.43.1_20261010.img", shredos[0].FileName);
+        Assert.Equal(SampleCatalog.Sha(52), shredos[0].DownloadSha256);
+        Assert.Equal(SampleCatalog.Sha(52), shredos[0].ImageSha256);
+        Assert.Equal(372612864, shredos[0].DownloadSize);
+
+        // Fedora: releases.json – the live ISO (not the raw image, not the beta), the two newest releases
+        var fedora = await CatalogService.VersionsAsync(products["fedora-workstation"]);
+        Assert.Equal(["45", "44"], fedora.Select(version => version.Version));
+        Assert.EndsWith("Fedora-Workstation-Live-45-1.4.x86_64.iso", fedora[0].Url);
+        Assert.Equal(2925092864, fedora[0].DownloadSize);
+        Assert.Equal("45", Assert.Single(await CatalogService.VersionsAsync(products["fedora-server"])).Version);
+
+        // Tails: the items deep in latest.json, the version from the address of the image (not the ISO)
+        var tails = Assert.Single(await CatalogService.VersionsAsync(products["tails"]));
+        Assert.Equal("7.18", tails.Version);
+        Assert.EndsWith("tails-amd64-7.18.img", tails.Url);
+        Assert.Equal(SampleCatalog.Sha(70), tails.DownloadSha256);
+        Assert.Equal(1904214016, tails.DownloadSize);
+    }
+
+    [Fact]
+    public void Checksum_files_of_every_style_are_read_and_versions_ordered_by_their_numbers()
+    {
+        var sha = SampleCatalog.Sha(1);
+        var other = SampleCatalog.Sha(2);
+        // GParted's CHECKSUMS.TXT: MD5, SHA1, SHA256 and SHA512 of the same files one after the other
+        var gparted = $"""
+            ### MD5SUMS:
+            0123456789abcdef0123456789abcdef  gparted-live-1.8.1-6-amd64.iso
+            ### SHA256SUMS:
+            {other}  gparted-live-1.8.1-6-amd64.zip
+            {sha}  gparted-live-1.8.1-6-amd64.iso
+            ### SHA512SUMS:
+            {sha}{other}  gparted-live-1.8.1-6-amd64.iso
+            """;
+        Assert.Equal(sha, ImageResolver.ChecksumFor(gparted, "gparted-live-1.8.1-6-amd64.iso"));
+        // memtest.org: the folder before the name, the GRUB image beside it
+        Assert.Equal(sha, ImageResolver.ChecksumFor($"{other}  v9.00/mt86plus_9.00_x86_64.grub.iso.zip\n{sha}  v9.00/mt86plus_9.00_x86_64.iso.zip", "mt86plus_9.00_x86_64.iso.zip"));
+        // BSD style, binary mark, a file of one hash
+        Assert.Equal(sha, ImageResolver.ChecksumFor($"SHA256 (OPNsense-26.7-vga-amd64.img.bz2) = {sha.ToUpperInvariant()}", "OPNsense-26.7-vga-amd64.img.bz2"));
+        Assert.Equal(sha, ImageResolver.ChecksumFor($"{sha} *ubuntu.iso", "ubuntu.iso"));
+        Assert.Equal(sha, ImageResolver.ChecksumFor(sha + "\n", "TrueNAS-SCALE-25.10.8.iso"));
+        Assert.Equal("", ImageResolver.ChecksumFor($"{sha}  a.iso\n{other}  b.iso", "c.iso"));
+
+        var order = ImageResolver.VersionOrder.Instance;
         Assert.True(order.Compare("26.04.1", "26.04") > 0);
         Assert.True(order.Compare("22.10", "22.3") > 0);
         Assert.True(order.Compare("22", "21.3") > 0);
+        Assert.True(order.Compare("9.3-1", "9.2-1") > 0);
+        Assert.True(order.Compare("25.10.0.1", "25.10.0") > 0);
+        Assert.True(order.Compare("2026.12.01", "2026.11.01") > 0);
         Assert.Equal(0, order.Compare("22", "22.0"));
+        Assert.Equal("https://x/noble/SHA256SUMS", ImageResolver.Fill("https://x/{dist}/SHA256SUMS", new Dictionary<string, string> { ["dist"] = "noble" }));
     }
 
     [Fact]
     public async Task Windows_comes_from_the_pages_of_Microsoft_and_is_taken_from_the_download_folder_of_the_browser()
     {
-        var entries = CatalogService.WindowsEntries(new System.Globalization.CultureInfo("de-DE"));
+        var sections = CatalogFile.Parse(CatalogFile.Embedded(), new System.Globalization.CultureInfo("de-DE"));
+        var entries = sections.Single(section => section.Id == "windows").Entries;
         Assert.Equal(["Windows 11", "Windows 11 für Arm", "Windows 10"], entries.Select(entry => entry.Name));
         Assert.All(entries, entry => Assert.True(entry.IsBrowserDownload));
         Assert.Equal("https://www.microsoft.com/de-de/software-download/windows11", entries[0].PageUrl);
         Assert.Equal("https://www.microsoft.com/de-de/software-download/windows11arm64", entries[1].PageUrl);
-        Assert.Equal("https://www.microsoft.com/en-us/software-download/windows11", CatalogService.WindowsEntries(System.Globalization.CultureInfo.InvariantCulture)[0].PageUrl);
+        Assert.Equal("https://www.microsoft.com/en-us/software-download/windows11",
+            CatalogFile.Parse(CatalogFile.Embedded(), System.Globalization.CultureInfo.InvariantCulture)[0].Entries[0].PageUrl);
         var windows11 = entries[0];
 
         var downloads = Path.Combine(_data.Folder, "Downloads");
@@ -648,8 +750,75 @@ public sealed class CoreTests : IDisposable
         Assert.Contains("Prüfsumme", error.Message);
         Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*live-server*"));
 
+        // the checksum apart from the version (TrueNAS): read before the download – right, wrong, or none to be read
+        var truenas = new CatalogEntry
+        {
+            Name = "TrueNAS",
+            Url = "https://download.sys.truenas.net/TrueNAS-SCALE-Goldeye/25.10.8/TrueNAS-SCALE-25.10.8.iso",
+            ChecksumUrl = "https://download.sys.truenas.net/TrueNAS-SCALE-Goldeye/25.10.8/TrueNAS-SCALE-25.10.8.iso.sha256",
+        };
+        CatalogService.FetchForTests = _ => sha;
+        Assert.EndsWith("TrueNAS-SCALE-25.10.8.iso", await CatalogService.DownloadAsync(truenas, progress, CancellationToken.None));
+        CatalogService.FetchForTests = _ => SampleCatalog.Sha(9);
+        var other = truenas with { Url = truenas.Url.Replace("25.10.8.iso", "25.10.8b.iso") };
+        Assert.Contains("Prüfsumme", (await Assert.ThrowsAsync<BusinessException>(() => CatalogService.DownloadAsync(other, progress, CancellationToken.None))).Message);
+        CatalogService.FetchForTests = _ => "no checksum here";
+        var unread = await Assert.ThrowsAsync<BusinessException>(() => CatalogService.DownloadAsync(truenas with { Url = truenas.Url.Replace("25.10.8.iso", "25.10.8c.iso") }, progress, CancellationToken.None));
+        Assert.Contains("ungeprüft", unread.Message);
+
         // only https
         await Assert.ThrowsAsync<BusinessException>(() => CatalogService.DownloadAsync(entry with { Url = "http://example.com/a.iso" }, progress, CancellationToken.None));
+    }
+
+    /// <summary>
+    /// THIXFLASH_LIVE_CATALOG=1: every product of catalog/images.json against its real source – at least one version, https, a checksum (the one
+    /// kept apart read too). Downloads no image. Without the variable the test passes at once.
+    /// </summary>
+    [Fact]
+    public async Task Live_every_product_of_the_catalog_finds_its_versions_at_its_source()
+    {
+        if (Environment.GetEnvironmentVariable("THIXFLASH_LIVE_CATALOG") != "1")
+        {
+            return;
+        }
+
+        var sections = CatalogFile.Parse(CatalogFile.Embedded(), System.Globalization.CultureInfo.InvariantCulture);
+        IEnumerable<CatalogEntry> Products(IEnumerable<CatalogEntry> entries) => entries.SelectMany(entry => entry.IsFolder ? Products(entry.Children) : [entry]);
+        var failures = new List<string>();
+        foreach (var product in sections.SelectMany(section => Products(section.Entries)).Where(product => product.IsProduct))
+        {
+            try
+            {
+                var versions = await CatalogService.VersionsAsync(product);
+                var newest = versions[0];
+                var checksum = newest.DownloadSha256;
+                if (checksum.Length == 0 && newest.ChecksumUrl.Length > 0)
+                {
+                    using var http = new HttpClient();
+                    http.DefaultRequestHeaders.UserAgent.ParseAdd("ThixFlash-live-test");
+                    checksum = ImageResolver.ChecksumFor(await http.GetStringAsync(newest.ChecksumUrl), newest.FileName);
+                }
+
+                Console.WriteLine($"{product.Id,-26} {string.Join(", ", versions.Select(version => version.Version))} | {newest.FileName} {newest.DownloadSize} {checksum[..Math.Min(12, checksum.Length)]}");
+                if (checksum.Length != 64)
+                {
+                    failures.Add($"{product.Id}: no checksum for {newest.FileName}");
+                }
+            }
+            catch (Exception exception) when (exception is BusinessException or HttpRequestException)
+            {
+                failures.Add($"{product.Id}: {exception.Message}");
+            }
+        }
+
+        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
+    }
+
+    private static async Task<Dictionary<string, CatalogEntry>> ProductsAsync()
+    {
+        var sections = await CatalogService.LoadSectionsAsync();
+        IEnumerable<CatalogEntry> Products(IEnumerable<CatalogEntry> entries) => entries.SelectMany(entry => entry.IsFolder ? Products(entry.Children) : [entry]);
+        return sections.SelectMany(section => Products(section.Entries)).Where(product => product.Id.Length > 0).ToDictionary(product => product.Id);
     }
 
     // ---- Parts ------------------------------------------------------------------------------------------------------------

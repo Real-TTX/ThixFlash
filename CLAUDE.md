@@ -11,8 +11,12 @@ Microsoft account, local account, regional settings, privacy, BitLocker, licence
 or as files, **Raspberry Pi** systems from the catalog of the Raspberry Pi Imager with the first-boot **setup** (host name, user + SHA-512 crypt
 hash, SSH, Wi-Fi with its WPA key, time zone, keyboard; firstrun.sh or cloud-init by the system on the card), **own files** injected after the
 image, **profiles**, **backups** (Create Image) and **restoring**, the **check** after writing (SHA-256), **formatting**, a **history**, and
-**"Images herunterladen"** (tabs Windows | Linux | Raspberry Pi: Windows 11/10 on Microsoft's page in the browser – ThixFlash takes the ISO from the
-download folder; the newest Ubuntu, Debian, Fedora, Linux Mint from the distributions' own sources with their SHA-256; the Pi Imager's catalog).
+**"Images herunterladen"** from **`catalog/images.json`** (tabs Windows | Linux | Server & NAS | Werkzeuge | Raspberry Pi; the format in
+catalog/README.md): the catalog names no versions, only WHERE they are (kinds `text` = regex over a checksum file or listing, optionally first
+over the releases; `github`; `json`; `browser`; `raspberrypi`) – the app reads the newest (and older, `versions: n`) every time, with their
+SHA-256. The app reads the catalog of its branch on GitHub (release main, nightly dev), cached; the file is also built in (EmbeddedResource) for no
+network, a broken or newer-format file; an unknown kind of source is left out. Windows 11/10 on Microsoft's page in the browser – ThixFlash takes
+the ISO from the download folder.
 **Windows ISOs are never fetched through Microsoft's private download API**: it only answers after imitating the browser fingerprint check
 (ov-df.microsoft.com) – what Fido/Rufus do – and ThixFlash does not get around bot protection.
 **ThixCloud** (MatCloud, the cloud of all Thix apps, sibling repository `../MatCloud`, app id `flash`, the **general sync**, no module of its own)
@@ -32,16 +36,16 @@ DESK, TRAY and SETUP. The scaffolding (setup, updates, autostart, tray, self tes
   the catalogs from the test (`CatalogService.FetchForTests` – `SampleCatalog.Fetch` has excerpts of every source –, `DownloadForTests`,
   `BrowserFoldersForTests`). `CoreTests` (images, raw write + check + Pi setup in both styles, Windows stick on GPT
   and MBR with long names, autounattend.xml and own files, backup in three formats + restore, format, FAT32 of 256 GB, the permission checks, the
-  rules of the forms, profiles, the catalogs (Pi, Linux, Windows + the browser's download folder, the checked download, the cache without
+  rules of the forms, profiles, the catalog (tabs, built-in copy, every kind of source, checksum files, Windows + the browser's download folder, the checked download, the cache without
   network), SHA-512 crypt and WPA test vectors, WIM header, block cache, worker JSON, diskutil plists), `SyncTests`
   (two computers against `FakeCloud`: profiles shared, passwords/paths/history never), `UiTests` (the write page and its options, writing from the
   page, "Images herunterladen" and Windows from the browser, a profile from the page, every page light/dark with the keys, formatting, backup +
-  restore, snapshot, word mark, version, tray, colours, the copies) and `PlatformTests` (setup, autostart, updates). `THIXFLASH_SCREENSHOTS=<folder>` keeps the screenshots. Tests take about 8 minutes.
+  restore, snapshot, word mark, version, tray, colours, the copies) and `PlatformTests` (setup, autostart, updates). `THIXFLASH_SCREENSHOTS=<folder>` keeps the screenshots. Tests take about 2 minutes. `THIXFLASH_LIVE_CATALOG=1` lets `Live_every_product_of_the_catalog_finds_its_versions_at_its_source` read every source of catalog/images.json for real (no image downloaded) – run it after changing the catalog.
 - **Snapshots:** `dotnet run --project src/ThixFlash -- --snapshot docs/images` draws every window headless (light, dark, 1x, natural size) with
   `SampleData` (a Windows 11 ISO with install.wim and editions, a hybrid Ubuntu ISO, a packed Raspberry Pi OS image – small but real files; drives
   SanDisk Ultra, Generic SD/MMC, Samsung T7; profiles; history) and pinned clock 30.11.2026 14:32, version 1.0.0, computer ANNA-PC: `setup-*`,
   `main-{write,write-windows,write-windows-options,write-pi,backups,backup,profiles,profile,drives,format,history,settings,writing-settings,cloud,
-  cloud-code,about,folded}`, `download-{windows,linux,pi}` (the dialog from `SampleCatalog`, no network), `toast`, `tray-icon-{windows,macos}`. A new page: add it to `Snapshot.cs` (and `FileNames`) – and look at the pictures.
+  cloud-code,about,folded}`, `download-{windows,linux,server,tools,pi}` (the dialog from `SampleCatalog`, no network, with the versions of Ubuntu Desktop, Proxmox VE, ShredOS), `toast`, `tray-icon-{windows,macos}`. A new page: add it to `Snapshot.cs` (and `FileNames`) – and look at the pictures.
   (The exe is a WinExe: its output shows only when redirected to a file.)
 - `ThixFlash.exe --self-test <report>` checks the published (trimmed) program: JSON, SQLite, images, the catalogs of "Images herunterladen" (SampleCatalog) with the dialog, the engine against image files (Pi image with
   setup, Windows stick, backup, format), zstd, the token store, COM shortcut, the drives of the machine (only asking), every window. CI runs it.
@@ -63,17 +67,20 @@ src/ThixFlash.Core     (no UI) models, business layer (static classes), the engi
   Models/              Drives (TargetDrive, DriveVolume, DriveBus, PartitionStyle), Images (ImageInfo, ImageKind, ImageCompression, ImageFlavor,
                        WriteMode, WindowsEdition), Jobs (FlashJob, JobKind, PartitionScheme, FormatFileSystem, BackupFormat, WindowsSetupOptions,
                        RaspberryPiOptions (passwords [JsonIgnore]), RaspberryPiJobSetup (hashes), InjectedFile, JobProgress, JobPhase, JobResult),
-                       FlashEntity (+ Profile, ProfileInput, HistoryEntry), Catalog (CatalogSection, CatalogFeed, CatalogEntry: folder, download,
+                       FlashEntity (+ Profile, ProfileInput, HistoryEntry), Catalog (CatalogSection = a tab, ImageSourceSpec = a "source",
+                       CatalogEntry: folder, product (Source, VersionCount), resolved version (Version, IsNewest, ChecksumUrl), Pi Imager entry,
                        or browser download with PageUrl + BrowserFilePatterns), AppSettings (+ CloudSettings), BusinessException
   Business/            AccessGuard (every drive check: system/internal never, read-only, policies; EnsureJobAllowed = the last check, also in the
                        worker), DriveService (list + watcher every 2 s / 4 s, Offered = filtered, Eject), ImageService (Inspect, mode names/hints),
                        FlashService (PrepareWrite/Backup/Format = the checks and the job; RunAsync one at a time, events Started/ProgressChanged/
                        Finished, Cancel; the Raspberry Pi passwords become hashes here), ProfileService (CRUD; image path + local files in AppSettings,
-                       passwords in SecretService; FileFor: small files embedded), HistoryService (local only, backups), CatalogService (the tabs
-                       of "Images herunterladen", every address cached for offline, the download checked against DownloadSha256, the Windows
-                       entries = Microsoft's pages, WaitForBrowserDownloadAsync = the finished ISO in the download folders), LinuxCatalog (Ubuntu
-                       meta-release + SHA256SUMS, Debian SHA256SUMS, Fedora releases.json, Linux Mint mirror listing + sha256sum.txt; newest
-                       versions, VersionOrder), SampleData, SampleCatalog, DataEvents, FlashSyncItems, SyncService, SettingsService, SecretService, AccessPolicy,
+                       passwords in SecretService; FileFor: small files embedded), HistoryService (local only, backups), CatalogService
+                       (LoadSectionsAsync = the catalog of the branch, else the built-in one; LoadAsync/LoadFolderAsync; VersionsAsync = the
+                       versions of a product + HEAD for sizes; every address cached for offline; DownloadAsync checks the download against
+                       DownloadSha256 – a ChecksumUrl is read first, none readable: no download; WaitForBrowserDownloadAsync = the finished ISO in
+                       the download folders), CatalogFile (catalog/images.json: Url per channel, Embedded, Parse), ImageResolver (the kinds text /
+                       github / json, ChecksumFor = every style of checksum file, VersionOrder = runs of digits, Fill = {templates}; regex 2 s),
+                       SampleData, SampleCatalog (the sample answers of every kind of source), DataEvents, FlashSyncItems, SyncService, SettingsService, SecretService, AccessPolicy,
                        AutostartService, InstallService, InstallerOptions, UpdateService, MacAppBundle
   Imaging/             FlashEngine (Raw: unpack + write + SHA-256 + verify + customize; Files: GPT/MBR + FAT32 via DiscUtils over BlockCacheStream,
                        ISO files (UDF for Windows ISOs, else ISO 9660/Joliet), install.wim > 4 GB split, autounattend.xml, own files, verify per
@@ -104,7 +111,7 @@ src/ThixFlash          (Avalonia app)
                        FilesEditor – one code base for page and profile form), ListToolbar, DataTable (+ Pager), PageLayout + FormFields,
                        ActionBar, IconLabel, InfoBar, FormErrors, StatTile, TilePanel, ChartPaint, DataColors
   Tray/ Setup/ Dialogs/  TrayIcon (the job with Abbrechen, the drives, Stick erstellen, Laufwerk sichern), ThixFlashSetup, ConfirmDialog,
-                       CatalogDialog ("Images herunterladen": tabs Windows | Linux | Raspberry Pi, a CatalogList per tab with its folders),
+                       CatalogDialog ("Images herunterladen": the tabs of the catalog, a CatalogList per tab with its folders; under the list the versions of the product selected – "Neueste: …" preselected),
                        ProblemReportDialog
   Texts                the German words of the model values
 tests/ThixFlash.Tests  CoreTests, SyncTests, UiTests, PlatformTests; FakeCloud = MatCloud's general sync in memory; TestData = file drives

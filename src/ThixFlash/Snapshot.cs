@@ -45,7 +45,7 @@ internal static class Snapshot
         "setup-welcome", "setup-options", "setup-progress", "setup-finish", "setup-update", "setup-uninstall",
         "main-write", "main-write-windows", "main-write-windows-options", "main-write-pi", "main-backups", "main-backup", "main-profiles", "main-profile",
         "main-drives", "main-format", "main-history", "main-settings", "main-writing-settings", "main-cloud", "main-cloud-code", "main-about", "main-folded",
-        "download-windows", "download-linux", "download-pi", "toast",
+        "download-windows", "download-linux", "download-server", "download-tools", "download-pi", "toast",
     ];
 
     /// <summary>Every file a snapshot writes (the tray icons are the same in both themes).</summary>
@@ -309,20 +309,27 @@ internal static class Snapshot
         window.Close();
     }
 
-    /// <summary>"Images herunterladen" on its three tabs – Linux with Ubuntu opened – from the sample catalog (no network).</summary>
+    /// <summary>
+    /// "Images herunterladen" on its tabs from the sample catalog (no network): Linux with Ubuntu opened and the versions of Ubuntu Desktop,
+    /// Server &amp; NAS with those of Proxmox VE, Werkzeuge with those of ShredOS.
+    /// </summary>
     private static void RenderDownloads(string folder, string theme, SnapshotReport report)
     {
         var dialog = new Dialogs.CatalogDialog();
         dialog.Show();
-        foreach (var (section, name) in new[] { (CatalogSection.Windows, "windows"), (CatalogSection.Linux, "linux"), (CatalogSection.RaspberryPi, "pi") })
+        Wait(dialog.LoadAsync());
+        foreach (var (section, name, open) in new (string, string, string?)[]
+                 {
+                     ("windows", "windows", null), ("linux", "linux", "Ubuntu"), ("server", "server", null), ("tools", "tools", null), ("raspberrypi", "pi", null),
+                 })
         {
             Wait(dialog.LoadAsync(section));
-            if (section == CatalogSection.Linux)
+            if (open is not null)
             {
-                var linux = dialog.ListOf(section);
-                Wait(dialog.OpenAsync(linux.Entries[0]));
+                Wait(dialog.OpenAsync(dialog.ListOf(section).Entries.First(entry => entry.Name == open)));
             }
 
+            Wait(dialog.Resolving);
             Settle(dialog, waitLonger: true);
             Save(dialog, folder, $"download-{name}-{theme}.png", report);
         }

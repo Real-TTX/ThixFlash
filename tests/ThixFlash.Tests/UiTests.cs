@@ -77,36 +77,58 @@ public sealed class UiTests
     }
 
     [AvaloniaFact]
-    public void Images_herunterladen_offers_windows_linux_and_the_raspberry_pi_and_takes_windows_from_the_browser()
+    public void Images_herunterladen_offers_the_tabs_of_the_catalog_with_versions_and_takes_windows_from_the_browser()
     {
         using var data = new TestData();
         SampleData.Create();
         data.AddDrive("SanDisk", 600 * MiB);
         CatalogService.FetchForTests = SampleCatalog.Fetch;
         string ChooseText(Dialogs.CatalogDialog dialog) => ((IconLabel)dialog.ChooseButton.Content!).Text;
+        string[] VersionTexts(Dialogs.CatalogDialog dialog) => [.. dialog.VersionBox.Items.OfType<ComboBoxItem>().Select(item => (string)item.Content!)];
 
         var dialog = new Dialogs.CatalogDialog();
         dialog.Show();
-        Wait(dialog, dialog.LoadAsync(CatalogSection.Windows));
-        Assert.Equal(["Windows 11", "Windows 11 für Arm", "Windows 10"], dialog.ListOf(CatalogSection.Windows).Entries.Select(entry => entry.Name));
+        Wait(dialog, dialog.LoadAsync());
+        Assert.Equal(["windows", "linux", "server", "tools", "raspberrypi"], dialog.SectionIds);
+        Assert.Equal(["Windows 11", "Windows 11 für Arm", "Windows 10"], dialog.ListOf("windows").Entries.Select(entry => entry.Name));
         Assert.Equal("Im Browser herunterladen", ChooseText(dialog));
+        Assert.False(dialog.VersionRow.IsVisible);
         Save(dialog, "download-windows");
 
-        // Linux: the distributions, each a folder with its newest releases
-        Wait(dialog, dialog.LoadAsync(CatalogSection.Linux));
-        var linux = dialog.ListOf(CatalogSection.Linux);
+        // Linux: folders with products; a product shows its versions, the newest preselected
+        Wait(dialog, dialog.LoadAsync("linux"));
+        var linux = dialog.ListOf("linux");
         Assert.Same(linux, Assert.IsType<TabItem>(dialog.Tabs.SelectedItem).Content);
         Assert.Equal("Öffnen", ChooseText(dialog));
         Wait(dialog, dialog.OpenAsync(linux.Entries[0]));
-        Assert.Equal("Ubuntu 26.04.1 LTS Desktop", linux.Entries[0].Name);
+        Assert.Equal("Ubuntu Desktop", linux.Entries[0].Name);
+        Wait(dialog, dialog.Resolving);
+        Assert.True(dialog.VersionRow.IsVisible);
+        Assert.Equal(["Neueste: 26.04.1 LTS (Resolute Raccoon)", "24.04.3 LTS (Noble Numbat)"], VersionTexts(dialog));
         Assert.Equal("Herunterladen und wählen", ChooseText(dialog));
-        Assert.True(linux.CanGoUp);
+        Assert.True(dialog.ChooseButton.IsEnabled);
+        Assert.EndsWith("ubuntu-26.04.1-desktop-amd64.iso", dialog.SelectedVersion?.Url);
+        dialog.VersionBox.SelectedIndex = 1;
+        Assert.EndsWith("ubuntu-24.04.3-desktop-amd64.iso", dialog.SelectedVersion?.Url);
         Save(dialog, "download-linux");
         linux.GoUp();
         Assert.Equal("Ubuntu", linux.Entries[0].Name);
+        Assert.False(dialog.VersionRow.IsVisible);
 
-        Wait(dialog, dialog.LoadAsync(CatalogSection.RaspberryPi));
-        Assert.Equal(["Raspberry Pi OS (64-bit)", "Raspberry Pi OS (other)", "Other general-purpose OS"], dialog.ListOf(CatalogSection.RaspberryPi).Entries.Select(entry => entry.Name));
+        // Server & NAS: Proxmox VE with its three newest versions; a source that does not answer says so and nothing can be chosen
+        Wait(dialog, dialog.LoadAsync("server"));
+        Wait(dialog, dialog.Resolving);
+        Assert.Equal(["Neueste: 9.3-1", "9.2-1", "9.1-1"], VersionTexts(dialog));
+        dialog.ListOf("server").Select("OPNsense");
+        Wait(dialog, dialog.Resolving);
+        Assert.Equal(["Neueste: 26.7", "26.1.6"], VersionTexts(dialog));
+        dialog.ListOf("server").Select("Home Assistant OS");
+        Wait(dialog, dialog.Resolving);
+        Assert.Empty(VersionTexts(dialog));
+        Assert.False(dialog.ChooseButton.IsEnabled);
+
+        Wait(dialog, dialog.LoadAsync("raspberrypi"));
+        Assert.Equal(["Raspberry Pi OS (64-bit)", "Raspberry Pi OS (other)", "Other general-purpose OS"], dialog.ListOf("raspberrypi").Entries.Select(entry => entry.Name));
         dialog.Close();
 
         // Windows 11: Microsoft's page opens, the ISO the browser saves becomes the image
@@ -118,7 +140,7 @@ public sealed class UiTests
         CatalogService.BrowserPollInterval = TimeSpan.FromMilliseconds(40);
         var window = Open();
         var page = window.WritePage;
-        var windows11 = CatalogService.WindowsEntries(new System.Globalization.CultureInfo("de-DE"))[0];
+        var windows11 = CatalogFile.Parse(CatalogFile.Embedded(), new System.Globalization.CultureInfo("de-DE"))[0].Entries[0];
         var taking = page.TakeFromCatalogAsync(windows11);
         Settle(window);
         Assert.Equal([windows11.PageUrl], opened);

@@ -22,6 +22,8 @@
   <ItemGroup>
     <!-- What the setup offers (SETUP-08): read by InstallerOptions, published in the update manifest by CI -->
     <EmbeddedResource Include="installer.json" LogicalName="installer.json" />
+    <!-- "Images herunterladen": the catalog of the repository, built in as the copy for no network (the app reads the one of its branch on GitHub) -->
+    <EmbeddedResource Include="..\..\catalog\images.json" LogicalName="catalog-images.json" />
   </ItemGroup>
 
   <ItemGroup>
