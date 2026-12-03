@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using DiscUtils.Fat;
 using DiscUtils.Streams;
@@ -72,9 +73,10 @@ public sealed class UiTests
         Assert.False(page.RaspberryPiTab.IsVisible);
         Assert.False(page.WindowsTab.IsVisible);
         Assert.True(page.FilesTab.IsVisible);
-        Assert.False(page.ModeBox.IsEffectivelyVisible);
-        Assert.False(page.SchemeBox.IsEffectivelyVisible);
-        Assert.False(page.LabelBox.IsEffectivelyVisible);
+        Assert.False(IsShown(page.ModeBox));
+        Assert.False(IsShown(page.SchemeBox));
+        Assert.False(IsShown(page.LabelBox));
+        Assert.True(IsShown(page.UnraidEditor.NameBox));
         page.UnraidEditor.NameBox.Text = "Speicher";
         page.UnraidEditor.StaticCheck.IsChecked = true;
         page.UnraidEditor.AddressBox.Text = "192.168.178.20";
@@ -575,6 +577,10 @@ public sealed class UiTests
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
     }
+
+    /// <summary>The control and every logical parent are visible (IsEffectivelyVisible lags behind for a control that was never laid out).</summary>
+    private static bool IsShown(Control control) =>
+        control.IsVisible && control.GetLogicalAncestors().OfType<Control>().All(parent => parent.IsVisible);
 
     private static void Save(Window window, string name)
     {

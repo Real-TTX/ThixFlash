@@ -217,7 +217,7 @@ internal static class SelfTest
             using var disk = File.OpenRead(stick.Id);
             var partition = PartitionReader.Read(disk).Single();
             using var fat = new FatFileSystem(new SubStream(disk, partition.Start, partition.Length));
-            Ensure(fat.VolumeLabel == "UNRAID" && fat.FileExists("bzroot") && fat.FileExists(@"EFI\boot\bootx64.efi"), "stick not as Unraid wants it");
+            Ensure(fat.VolumeLabel.Trim() == "UNRAID" && fat.FileExists("bzroot") && fat.FileExists(@"EFI\boot\bootx64.efi"), "stick not as Unraid wants it");
             using var ident = new StreamReader(fat.OpenFile(@"config\ident.cfg", FileMode.Open, FileAccess.Read));
             Ensure(ident.ReadToEnd().Contains("NAME=\"selbsttest\"", StringComparison.Ordinal), "server name not set");
             return result.Message;
