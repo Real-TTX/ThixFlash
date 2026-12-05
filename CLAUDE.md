@@ -57,7 +57,7 @@ DESK, TRAY and SETUP. The scaffolding (setup, updates, autostart, tray, self tes
 - **The MatCloud contract** (`src/ThixFlash.Core/MatCloud/`) is a COPY: never edit it here. Change it in MatCloud and copy it again with
   `node ../MatCloud/tools/contract-copy.js src/ThixFlash.Core`; `UiTests.The_copy_of_the_MatCloud_contract_is_unchanged` holds it. ThixFlash was
   registered with contract 1.14.0 (MatCloud main and dev since 2.12.2026).
-- **MatDesktop** (`src/ThixFlash/MatDesktop/`) is a COPY from MatDesign (0.3.2): never edit it here; `UiTests.The_copy_of_MatDesktop_is_unchanged`.
+- **MatDesktop** (`src/ThixFlash/MatDesktop/`) is a COPY from MatDesign (0.4.0): never edit it here; `UiTests.The_copy_of_MatDesktop_is_unchanged`.
 - Icons: `cd tools && npm install && node render-icons.js` renders `branding/*.svg` into `branding/png` and `src/ThixFlash/Assets`
   (see branding/README.md). The logo is also in MatCloud (`src/MatCloud/wwwroot/img/apps/thixflash*`).
 - `THIXFLASH_DATA_DIR=<folder>` runs an own instance with its own data.
@@ -74,7 +74,8 @@ src/ThixFlash.Core     (no UI) models, business layer (static classes), the engi
                        RaspberryPiOptions (passwords [JsonIgnore]), RaspberryPiJobSetup (hashes), UnraidOptions, InjectedFile, JobProgress, JobPhase, JobResult),
                        FlashEntity (+ Profile, ProfileInput, HistoryEntry), Catalog (CatalogSection = a tab, ImageSourceSpec = a "source",
                        CatalogEntry: folder, product (Source, VersionCount), resolved version (Version, IsNewest, ChecksumUrl), Pi Imager entry,
-                       or browser download with PageUrl + BrowserFilePatterns), AppSettings (+ CloudSettings), BusinessException
+                       or browser download with PageUrl + BrowserFilePatterns), AppSettings (+ CloudSettings; the main window WindowX / WindowY /
+                       WindowWidth / WindowHeight / WindowMode – MatDesktop's MatWindowPlacement, only SettingsService.Remember writes it), BusinessException
   Business/            AccessGuard (every drive check: system/internal never, read-only, policies; EnsureJobAllowed = the last check, also in the
                        worker), DriveService (list + watcher every 2 s / 4 s, Offered = filtered, Eject), ImageService (Inspect, mode names/hints),
                        FlashService (PrepareWrite/Backup/Format = the checks and the job; RunAsync one at a time, events Started/ProgressChanged/
@@ -106,7 +107,9 @@ src/ThixFlash.Core     (no UI) models, business layer (static classes), the engi
 src/ThixFlash          (Avalonia app)
   App / Program        start-up, worker mode (Program), setup mode, single instance, tray, sync, drive watcher, notifications when a job ends
                        (TRAY-04, when the window is not in front), RequestExitAsync (asks while a job runs)
-  MainWindow           MatTitleBar (in the middle the running job with progress, else the drives plugged in), MatNav: Stick erstellen, Sicherungen,
+  MainWindow           starts where it was (MatWindow.RestorePlacement: off the screens connected now centred in its default size, maximised or full
+                       screen again on the screen where it was – else the primary one – with normal bounds that fit; PlacementChanged →
+                       SettingsService.Remember); MatTitleBar (in the middle the running job with progress, else the drives plugged in), MatNav: Stick erstellen, Sicherungen,
                        Profile, Laufwerke, Verlauf, Einstellungen; foot: cloud state, version = About; IFlashPage.Refresh (F5)
   Pages/               WritePage (cards Image | Laufwerk | Optionen with tabs Allgemein | Windows | Raspberry Pi | Unraid | Eigene Dateien – only those that
                        apply; drag and drop; recent images; "Images herunterladen …" (TakeFromCatalogAsync: download, or open Microsoft's page
