@@ -4,7 +4,8 @@
 #
 #   scripts/package-macos.sh <publish folder> <rid: osx-arm64|osx-x64> <version> <build number> <output folder>
 #
-# Runs on macOS (iconutil, codesign, ditto, hdiutil). The app has a window and a Dock icon and keeps a menu bar icon.
+# Runs on macOS (iconutil, codesign, ditto, hdiutil). The app has a window and a Dock icon; with "Anwendung ins Tray minimieren"
+# (a setting, not Info.plist) it keeps a menu bar icon and is in the Dock only while its window is open.
 # Without an Apple Developer ID the app is signed ad hoc (needed on Apple Silicon); Gatekeeper then asks once
 # (right click > Öffnen, or System Settings > Privacy & Security). Images usually lie in Downloads, backups in Documents (the usage
 # descriptions say why); sticks and cards are reached through their mounted volumes (NSRemovableVolumesUsageDescription) and, to write
