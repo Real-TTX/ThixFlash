@@ -5,7 +5,7 @@ Guidance for working in this repository. Keep it in sync with the code: update i
 ## What ThixFlash is
 
 **USB sticks and SD cards for Windows and macOS** – an alternative to Rufus, balenaEtcher, Win32 Disk Imager and the Raspberry Pi Imager, as simple
-as Rufus (desktop app with a window and a tray / menu bar icon): any image onto a stick, card or external disk (`.iso`, `.img`, also packed as xz,
+as Rufus (desktop app with a window and – with "Anwendung ins Tray minimieren", off by default – a tray / menu bar icon): any image onto a stick, card or external disk (`.iso`, `.img`, also packed as xz,
 gz, zip, bzip2, zstd), **Windows installers** as FAT32 sticks with Rufus' **Windows options** (autounattend.xml: no TPM/Secure Boot/RAM check, no
 Microsoft account, local account, regional settings, privacy, BitLocker, licence) and **Windows To Go** (Windows only), **Linux ISOs** byte for byte
 or as files, **Raspberry Pi** systems from the catalog of the Raspberry Pi Imager with the first-boot **setup** (host name, user + SHA-512 crypt
@@ -44,7 +44,7 @@ DESK, TRAY and SETUP. The scaffolding (setup, updates, autostart, tray, self tes
   network), SHA-512 crypt and WPA test vectors, WIM header, block cache, worker JSON, diskutil plists), `SyncTests`
   (two computers against `FakeCloud`: profiles shared, passwords/paths/history never), `UiTests` (the write page and its options, writing from the
   page, "Images herunterladen" and Windows from the browser, a profile from the page, every page light/dark with the keys, formatting, backup +
-  restore, snapshot, word mark, version, tray, colours, the copies) and `PlatformTests` (setup, autostart, updates). `THIXFLASH_SCREENSHOTS=<folder>` keeps the screenshots. Tests take about 2 minutes. `THIXFLASH_LIVE_CATALOG=1` lets `Live_every_product_of_the_catalog_finds_its_versions_at_its_source` read every source of catalog/images.json for real (no image downloaded) – run it after changing the catalog.
+  restore, snapshot, word mark, version, tray, colours, the copies) and `PlatformTests` (setup, autostart, updates, the install options with `--minimize-to-tray`); `UiTests` also turns "Anwendung ins Tray minimieren" on and off (the tray icon, closing hides or ends). `THIXFLASH_SCREENSHOTS=<folder>` keeps the screenshots. Tests take about 2 minutes. `THIXFLASH_LIVE_CATALOG=1` lets `Live_every_product_of_the_catalog_finds_its_versions_at_its_source` read every source of catalog/images.json for real (no image downloaded) – run it after changing the catalog.
 - **Snapshots:** `dotnet run --project src/ThixFlash -- --snapshot docs/images` draws every window headless (light, dark, 1x, natural size) with
   `SampleData` (a Windows 11 ISO with install.wim and editions, a hybrid Ubuntu ISO, a packed Raspberry Pi OS image, an Unraid 7.4.1 zip – small
   but real files; drives
@@ -74,7 +74,7 @@ src/ThixFlash.Core     (no UI) models, business layer (static classes), the engi
                        RaspberryPiOptions (passwords [JsonIgnore]), RaspberryPiJobSetup (hashes), UnraidOptions, InjectedFile, JobProgress, JobPhase, JobResult),
                        FlashEntity (+ Profile, ProfileInput, HistoryEntry), Catalog (CatalogSection = a tab, ImageSourceSpec = a "source",
                        CatalogEntry: folder, product (Source, VersionCount), resolved version (Version, IsNewest, ChecksumUrl), Pi Imager entry,
-                       or browser download with PageUrl + BrowserFilePatterns), AppSettings (+ CloudSettings; the main window WindowX / WindowY /
+                       or browser download with PageUrl + BrowserFilePatterns), AppSettings (+ CloudSettings; MinimizeToTray = "Anwendung ins Tray minimieren", off by default; the main window WindowX / WindowY /
                        WindowWidth / WindowHeight / WindowMode – MatDesktop's MatWindowPlacement, only SettingsService.Remember writes it), BusinessException
   Business/            AccessGuard (every drive check: system/internal never, read-only, policies; EnsureJobAllowed = the last check, also in the
                        worker), DriveService (list + watcher every 2 s / 4 s, Offered = filtered, Eject), ImageService (Inspect, mode names/hints),
@@ -87,7 +87,9 @@ src/ThixFlash.Core     (no UI) models, business layer (static classes), the engi
                        the download folders), CatalogFile (catalog/images.json: Url per channel, Embedded, Parse), ImageResolver (the kinds text /
                        github / json, ChecksumFor = every style of checksum file, VersionOrder = runs of digits, Fill = {templates}; regex 2 s),
                        SampleData, SampleCatalog (the sample answers of every kind of source), DataEvents, FlashSyncItems, SyncService, SettingsService, SecretService, AccessPolicy,
-                       AutostartService, InstallService, InstallerOptions, UpdateService, MacAppBundle
+                       AutostartService, InstallService, InstallerOptions (SETUP-08: installer.json offers desktop shortcut, autostart – off –,
+                       automatic updates and minimizeToTray – off –; --quiet / --update / --configure with --desktop-shortcut / --autostart /
+                       --automatic-updates / --minimize-to-tray=yes|no, a wrong value = exit code 2), UpdateService, MacAppBundle
   Imaging/             FlashEngine (Raw: unpack + write + SHA-256 + verify + customize; Files: GPT/MBR + FAT32 via DiscUtils over BlockCacheStream,
                        ISO files (UDF for Windows ISOs, else ISO 9660/Joliet), install.wim > 4 GB split, autounattend.xml, own files, verify per
                        file; Archive (Files mode of a zip): an Unraid release onto FAT32 "UNRAID" on MBR, its .sha256 files checked;
@@ -106,21 +108,29 @@ src/ThixFlash.Core     (no UI) models, business layer (static classes), the engi
   Platform/            FileSystemActions, WindowActivation, Windows/ShellLink, Mac/ObjC, Mac/MacTrash
 src/ThixFlash          (Avalonia app)
   App / Program        start-up, worker mode (Program), setup mode, single instance, tray, sync, drive watcher, notifications when a job ends
-                       (TRAY-04, when the window is not in front), RequestExitAsync (asks while a job runs)
+                       (TRAY-04, when the window is not in front – also without a tray icon), RequestExitAsync (asks while a job runs; also when the
+                       window closes with "Anwendung ins Tray minimieren" off: MainWindow.ExitRequested); a start in the background (--autostart,
+                       --tray) stays hidden only with that option; macOS: ShowInDock = !MinimizeToTray
+  TrayBehavior         "Anwendung ins Tray minimieren" (AppSettings.MinimizeToTray): Title, Description per system, ApplyTrayIcon (the icon shown or
+                       hidden at once after every change – the TrayIcon stays for the notifications), ApplyDock (macOS: in the Dock only while the
+                       window is shown when the option is on; NSApplication's activation policy)
   MainWindow           starts where it was (MatWindow.RestorePlacement: off the screens connected now centred in its default size, maximised or full
                        screen again on the screen where it was – else the primary one – with normal bounds that fit; PlacementChanged →
                        SettingsService.Remember); MatTitleBar (in the middle the running job with progress, else the drives plugged in), MatNav: Stick erstellen, Sicherungen,
-                       Profile, Laufwerke, Verlauf, Einstellungen; foot: cloud state, version = About; IFlashPage.Refresh (F5)
+                       Profile, Laufwerke, Verlauf, Einstellungen; foot: cloud state, version = About; IFlashPage.Refresh (F5); closing (X,
+                       Alt+F4, the title bar's close) = CloseToTrayOrExit: hidden into the tray with "Anwendung ins Tray minimieren", else
+                       ExitRequested (App ends ThixFlash like "Beenden")
   Pages/               WritePage (cards Image | Laufwerk | Optionen with tabs Allgemein | Windows | Raspberry Pi | Unraid | Eigene Dateien – only those that
                        apply; drag and drop; recent images; "Images herunterladen …" (TakeFromCatalogAsync: download, or open Microsoft's page
                        and wait for the browser's ISO – choosing an image ends the waiting); profile choice; "Als Profil speichern"), BackupsPage (+ BackupForm;
                        Wiederherstellen = WritePage with the backup), ProfilesPage (+ ProfileForm: Allgemein | Windows | Raspberry Pi | Unraid | Eigene Dateien),
-                       DrivesPage (+ FormatForm; "Externe Festplatten anzeigen"), HistoryPage, SettingsPage (Allgemein | Schreiben | Cloud | Updates |
-                       Erweitert), AboutPage
+                       DrivesPage (+ FormatForm; "Externe Festplatten anzeigen"), HistoryPage, SettingsPage (Allgemein – with "Anwendung ins Tray
+                       minimieren" after the autostart – | Schreiben | Cloud | Updates | Erweitert), AboutPage
   Controls/            JobPanel (the card of a running job, one per page, by job kind), OptionEditors (WindowsOptionsEditor, RaspberryPiEditor,
                        UnraidEditor, FilesEditor – one code base for page and profile form), ListToolbar, DataTable (+ Pager), PageLayout + FormFields,
                        ActionBar, IconLabel, InfoBar, FormErrors, StatTile, TilePanel, ChartPaint, DataColors
-  Tray/ Setup/ Dialogs/  TrayIcon (the job with Abbrechen, the drives, Stick erstellen, Laufwerk sichern), ThixFlashSetup, ConfirmDialog,
+  Tray/ Setup/ Dialogs/  TrayIcon (the job with Abbrechen, the drives, Stick erstellen, Laufwerk sichern), ThixFlashSetup (the options of
+                       installer.json, "tray" = "Anwendung ins Tray minimieren" after the autostart), ConfirmDialog,
                        CatalogDialog ("Images herunterladen": the tabs of the catalog, a CatalogList per tab with its folders; under the list the versions of the product selected – "Neueste: …" preselected),
                        ProblemReportDialog
   Texts                the German words of the model values
