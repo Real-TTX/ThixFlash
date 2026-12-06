@@ -96,15 +96,19 @@ Fertige Builds liegen unter [Releases](https://github.com/Real-TTX/ThixFlash/rel
 - **Windows:** `ThixFlashSetup.exe` installiert ThixFlash ohne Administratorrechte für dein Benutzerkonto nach `%LocalAppData%\Programs\ThixFlash`. Die Exe ist zugleich ihr eigenes Setup: Starten installiert oder aktualisiert, „Installierte Apps“ deinstalliert.
 - **macOS:** `ThixFlash-macOS-arm64.dmg` (Apple Silicon) oder `ThixFlash-macOS-x64.dmg` (Intel) öffnen und ThixFlash in „Programme“ ziehen.
 
-Das Setup bietet einen Autostart bei der Anmeldung an. ThixFlash startet dann unsichtbar im Infobereich beziehungsweise in der Menüleiste: von
-dort siehst du die eingesteckten Laufwerke und startest „Stick erstellen“ oder „Laufwerk sichern“, und eine Mitteilung sagt, wenn ein Auftrag
-fertig ist. Das Fenster zu schließen versteckt es nur; ein laufender Auftrag geht weiter. Ganz beenden geht über „Beenden“ im Symbol.
+Das Setup fragt nach einem Autostart bei der Anmeldung und nach „Anwendung ins Tray minimieren“ – beides ist zunächst aus, Einstellungen ›
+Allgemein ändert es jederzeit. Ist „Anwendung ins Tray minimieren“ an, hat ThixFlash ein Symbol im Infobereich beziehungsweise in der Menüleiste:
+von dort siehst du die eingesteckten Laufwerke und startest „Stick erstellen“ oder „Laufwerk sichern“. Das Fenster zu schließen versteckt es dann
+nur – ein laufender Auftrag geht weiter, eine Mitteilung sagt, wenn er fertig ist –, der Autostart startet ThixFlash unsichtbar, und auf dem Mac
+steht ThixFlash nur im Dock, solange sein Fenster offen ist. Ganz beenden geht über „Beenden“ im Symbol. Ist es aus, gibt es kein Symbol, und das
+Fenster zu schließen beendet ThixFlash; läuft gerade ein Auftrag, fragt es vorher.
 
 Ohne Fenster (für Skripte, Intune und Ähnliches):
 
 | Befehl | Wirkung |
 |---|---|
 | `ThixFlashSetup.exe --quiet` | installiert mit den Standardoptionen |
+| `ThixFlashSetup.exe --quiet --autostart=yes --minimize-to-tray=yes` | installiert mit Autostart; ThixFlash läuft nach dem Schließen im Infobereich weiter |
 | `ThixFlashSetup.exe --update` | installiert oder aktualisiert still |
 | `ThixFlash.exe --uninstall [--quiet]` | deinstalliert; deine Profile bleiben, wenn du nichts anderes wählst |
 
