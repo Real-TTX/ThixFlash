@@ -18,8 +18,9 @@ namespace ThixFlash;
 
 /// <summary>
 /// The main window: Stick erstellen, Sicherungen, Profile, Laufwerke, Verlauf, the settings and About in one window (DESK-03/04). The middle of
-/// the title bar shows the running job with its progress, or the drives plugged in. Closing the window only hides it: ThixFlash keeps running in
-/// the tray / menu bar (a job goes on, the notification comes). Keys: Ctrl/Cmd+1 … 5 the sections, +, settings, +B fold the menu, F5 refresh.
+/// the title bar shows the running job with its progress, or the drives plugged in. With "Anwendung ins Tray minimieren" (TrayBehavior) closing
+/// the window only hides it: ThixFlash keeps running in the tray / menu bar (a job goes on, the notification comes); without it closing ends
+/// ThixFlash like "Beenden" (it asks while a job runs). Keys: Ctrl/Cmd+1 … 5 the sections, +, settings, +B fold the menu, F5 refresh.
 /// </summary>
 public partial class MainWindow : MatWindow
 {
@@ -51,7 +52,7 @@ public partial class MainWindow : MatWindow
         TitleBar.CloseRequested += (_, e) =>
         {
             e.Handled = true;
-            Hide();
+            CloseToTrayOrExit();
         };
 
         var command = Ui.CommandKey.Name;
@@ -154,6 +155,7 @@ public partial class MainWindow : MatWindow
     public void ShowFromTray()
     {
         var wasHidden = !IsVisible;
+        TrayBehavior.ApplyDock(windowShown: true);
         Show();
         if (wasHidden && PageHost.Content is IFlashPage page)
         {
@@ -248,14 +250,34 @@ public partial class MainWindow : MatWindow
 
     protected override void OnClosing(WindowClosingEventArgs e)
     {
-        // The X (and Alt+F4) only hides: ThixFlash keeps running in the tray / menu bar.
+        // The X (and Alt+F4) only hides: ThixFlash keeps running in the tray / menu bar – unless "Anwendung ins Tray minimieren" is off: then
+        // it ends.
         if (!IsExiting)
         {
             e.Cancel = true;
-            Hide();
+            CloseToTrayOrExit();
         }
 
         base.OnClosing(e);
+    }
+
+    /// <summary>
+    /// Raised when closing the window should end ThixFlash ("Anwendung ins Tray minimieren" is off); App ends it like "Beenden" (asking while a
+    /// job runs). Tests listen here instead of ending the test host.
+    /// </summary>
+    public event EventHandler? ExitRequested;
+
+    /// <summary>The X, Alt+F4 and Cmd+W: into the tray when "Anwendung ins Tray minimieren" is on (macOS: out of the Dock as well), else ThixFlash ends.</summary>
+    public void CloseToTrayOrExit()
+    {
+        if (!TrayBehavior.MinimizeToTray)
+        {
+            ExitRequested?.Invoke(this, EventArgs.Empty);
+            return;
+        }
+
+        Hide();
+        TrayBehavior.ApplyDock(windowShown: false);
     }
 
     private void Select(MatNavItem item, Control page)

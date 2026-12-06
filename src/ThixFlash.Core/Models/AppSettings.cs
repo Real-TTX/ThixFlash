@@ -45,6 +45,13 @@ public sealed record AppSettings
     /// <summary>Full auto update: install new versions without asking (on by default, the setup offers it). Never while a job runs.</summary>
     public bool InstallUpdatesAutomatically { get; init; } = true;
 
+    /// <summary>
+    /// "Anwendung ins Tray minimieren" (installer.json, Einstellungen › Allgemein): on, the icon in the tray (macOS: the menu bar, in the Dock
+    /// only while the window is open) and closing the window only hides it; off, no tray icon, closing the window ends ThixFlash and a start
+    /// in the background shows the window. Off by default: ThixFlash is an ordinary program, opened for a stick and closed again.
+    /// </summary>
+    public bool MinimizeToTray { get; init; }
+
     // ---- Remembered -----------------------------------------------------------------------------------------------
 
     /// <summary>The normal size of the main window (device-independent pixels; also while it is maximised: the size it goes back to).</summary>
