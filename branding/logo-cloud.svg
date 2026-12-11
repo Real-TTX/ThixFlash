@@ -1,20 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-  <!--
-    The cloud tile of ThixFlash (home screen, 48 px and larger): the stick with the bolt of the app icon and a cloud badge bottom right, so
-    the web app and the desktop app are told apart on a home screen. Maskable: everything important sits inside the safe zone (centre
-    circle of 80 %).
-  -->
+  <!-- ThixFlash: ein USB-Stick mit Blitz auf dem Gehäuse. Icon system (Matthix.Apps proposals/icon-system): main colour #475569. -->
   <defs>
-    <linearGradient id="tile" x1="0" y1="0" x2="0.4" y2="1">
-      <stop offset="0" stop-color="#FFD43B"/>
-      <stop offset="1" stop-color="#E8890C"/>
+    <linearGradient id="tile" x1="0" y1="0" x2="0.55" y2="1">
+      <stop offset="0" stop-color="#6D7E90"/>
+      <stop offset="1" stop-color="#374558"/>
     </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#EDF0F5"/>
+    </linearGradient>
+    <filter id="lift" x="-25%" y="-25%" width="150%" height="160%">
+      <feDropShadow dx="0" dy="6" stdDeviation="7" flood-color="#081220" flood-opacity="0.4"/>
+    </filter>
   </defs>
-  <rect x="0" y="0" width="256" height="256" fill="url(#tile)"/>
-  <rect x="96" y="46" width="50" height="44" rx="6" fill="#FFFFFF"/>
-  <rect x="106" y="58" width="9" height="9" rx="2" fill="#2E3547"/>
-  <rect x="127" y="58" width="9" height="9" rx="2" fill="#2E3547"/>
-  <rect x="76" y="86" width="90" height="118" rx="20" fill="#1E2433"/>
-  <path d="M128 100L96 150H116L106 192L143 135H123L137 100Z" fill="#FFD43B"/>
-  <path d="M168 214h40a20 20 0 0 0 2-39.9 27 27 0 0 0-52 6A17 17 0 0 0 168 214z" fill="#7A4A05" stroke="#FFFFFF" stroke-width="8" stroke-linejoin="round"/>
+  <rect width="256" height="256" fill="url(#tile)"/>
+  <rect x="102" y="46" width="52" height="46" rx="9" fill="#FFFFFF" fill-opacity="0.72"/>
+  <rect x="114" y="60" width="10" height="10" rx="2.5" fill="#2C3A4E" fill-opacity="0.72"/>
+  <rect x="132" y="60" width="10" height="10" rx="2.5" fill="#2C3A4E" fill-opacity="0.72"/>
+  <rect x="84" y="84" width="88" height="124" rx="24" fill="url(#paper)" filter="url(#lift)"/>
+  <path d="M138 104L106 152H128L118 190L152 138H130Z" fill="#2C3A4E" stroke="#2C3A4E" stroke-width="4" stroke-linejoin="round"/>
 </svg>
