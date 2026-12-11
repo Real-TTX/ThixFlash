@@ -24,8 +24,8 @@ public partial class App : Application
 {
     public const string TrayArgument = "--tray";
 
-    /// <summary>ThixFlash's accent (IDENT-01): MatDesktop derives every accent token of light and dark from it.</summary>
-    public const string Accent = "#A16207";
+    /// <summary>ThixFlash's accent (IDENT-01, the colour of its icon, Matthix.Apps docs/ICONS.md): MatDesktop derives every accent token of light and dark from it.</summary>
+    public const string Accent = "#475569";
 
     private IClassicDesktopStyleApplicationLifetime? _desktop;
     private MatSingleInstance? _instance;

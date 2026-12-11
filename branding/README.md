@@ -5,7 +5,7 @@ Stecker, der Blitz im Gold der Kachel.
 
 | Farbe | Wert | Einsatz |
 |---|---|---|
-| Akzent | **#A16207** | App-Akzent, weißer Text darauf 4,9 : 1 |
+| Akzent | **#475569** | Hauptfarbe des Icons und App-Akzent, weißer Text darauf 7,6 : 1 (Icon-System, Matthix.Apps `docs/ICONS.md`) |
 | Kachel-Verlauf | **#FFD43B → #E8890C** | Kachel |
 | Gehäuse | **#2E3547 → #161B26** | der Stick |
 | Stecker | **#FFFFFF → #DCE1EA** (Fenster #2E3547) | der USB-Stecker |

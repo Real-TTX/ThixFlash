@@ -150,7 +150,7 @@ tests/ThixFlash.Tests  CoreTests, SyncTests, UiTests, PlatformTests; FakeCloud =
   delete; tabs for areas of one item; hide what does not apply (the tabs of the write page by image and mode, the edition only for Windows To Go,
   the BIOS option only for a Windows ISO on MBR under Windows, the Wi-Fi fields only with a Wi-Fi, NTFS only on Windows); cards keep their
   distance; About from the version bottom left; no command palette. **Chrome colours only from MatDesktop's theme** (`Mat.*` resources,
-  `Themed(...)`); the one value ThixFlash gives is its accent `#A16207`. `UiTests.No_window_writes_a_colour_of_its_own` holds it. Several instances
+  `Themed(...)`); the one value ThixFlash gives is its accent `#475569`. `UiTests.No_window_writes_a_colour_of_its_own` holds it. Several instances
   of a page must work.
 - **Platforms:** one code base; differences behind `OperatingSystem.IsWindows()/IsMacOS()`. macOS cannot be checked from Windows: CI builds
   and tests it, the owner tries it on a Mac. Writing real drives cannot be tested in CI either: the owner tries it with a real stick.
