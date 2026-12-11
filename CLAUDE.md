@@ -57,7 +57,8 @@ DESK, TRAY and SETUP. The scaffolding (setup, updates, autostart, tray, self tes
 - **The MatCloud contract** (`src/ThixFlash.Core/MatCloud/`) is a COPY: never edit it here. Change it in MatCloud and copy it again with
   `node ../MatCloud/tools/contract-copy.js src/ThixFlash.Core`; `UiTests.The_copy_of_the_MatCloud_contract_is_unchanged` holds it. ThixFlash was
   registered with contract 1.14.0 (MatCloud main and dev since 2.12.2026).
-- **MatDesktop** (`src/ThixFlash/MatDesktop/`) is a COPY from MatDesign (0.4.0): never edit it here; `UiTests.The_copy_of_MatDesktop_is_unchanged`.
+- **MatDesktop** (`src/ThixFlash/MatDesktop/`) is a COPY from MatDesign (0.5.1): never edit it here; `UiTests.The_copy_of_MatDesktop_is_unchanged`.
+  The menu of the program on macOS (MatAppMenu: `DisableDefaultApplicationMenuItems = true` in the `MacOSPlatformOptions` of `Program.BuildAvaloniaApp` – not `UseMatAppMenu()`, which those options would undo – and `MatAppMenu.Install` in `App.Initialize`): „Über ThixFlash“ opens the About page, „Einstellungen …“ (⌘,) the settings page (both through `ShowMainWindow`, also when the window is hidden); „ThixFlash beenden“ (⌘Q) = `RequestExitAsync`, the tray's Beenden (asks while a job runs).
 - Icons: `cd tools && npm install && node render-icons.js` renders `branding/*.svg` into `branding/png` and `src/ThixFlash/Assets`
   (see branding/README.md). The logo is also in MatCloud (`src/MatCloud/wwwroot/img/apps/thixflash*`).
 - `THIXFLASH_DATA_DIR=<folder>` runs an own instance with its own data.
