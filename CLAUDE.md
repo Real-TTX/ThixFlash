@@ -165,4 +165,4 @@ tests/ThixFlash.Tests  CoreTests, SyncTests, UiTests, PlatformTests; FakeCloud =
   osx-arm64 + osx-x64, `package-macos.sh` → dmg/zip), publish (manifest `thixflash-update.json` with `installer`, rolling releases
   `release-channel` / `nightly-channel`, versioned release `v<version>` on main). GitHub Actions must be enabled for the repository
   (Settings › Actions › General) before the first push builds anything; `gh workflow run desktop.yml --ref dev` works before that.
-- MatCloud knows the app id `flash` since contract 1.14.0 (merged into MatCloud main and dev on 2.12.2026, live on cloud.bymat.net).
+- MatCloud knows the app id `flash` since contract 1.14.0 (merged into MatCloud main and dev on 2.12.2026, MatCloud at https://matcloud.net).
