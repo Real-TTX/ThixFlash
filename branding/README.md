@@ -25,6 +25,6 @@ Stecker, der Blitz im Gold der Kachel.
 cd tools && npm install && node render-icons.js
 ```
 
-Das Skript rendert mit dem installierten Microsoft Edge (headless) und schreibt zusätzlich `src/ThixFlash/Assets/*`: `thixflash.ico`, die
+Das Skript rendert mit Playwrights Headless-Shell (nie Edge oder Chrome unter Windows) und schreibt zusätzlich `src/ThixFlash/Assets/*`: `thixflash.ico`, die
 Tray-Icons und die Logos. Die macOS-Varianten `png/thixflash-mac-*.png` lassen den Rand frei, den Apple um die Kachel verlangt;
 `scripts/package-macos.sh` baut daraus das `.icns`. Das Logo liegt außerdem in der MatCloud unter `src/MatCloud/wwwroot/img/apps/thixflash*`.
