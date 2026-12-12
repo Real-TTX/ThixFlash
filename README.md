@@ -19,7 +19,7 @@ balenaEtcher, Win32 Disk Imager und dem Raspberry Pi Imager:
 - **Prüfen** nach dem Schreiben (alles wird zurückgelesen und verglichen) mit SHA-256; ein gefälschter oder defekter Stick fällt sofort auf
 - **Laufwerke formatieren:** ein Linux-Stick wird wieder ein normaler Stick (FAT32 ohne 32-GB-Grenze, exFAT, NTFS unter Windows)
 
-Mit der ThixCloud (MatCloud) sind deine Profile auf jedem PC und Mac gleich.
+Mit der MatCloud sind deine Profile auf jedem PC und Mac gleich.
 
 ![Stick erstellen: Image, Laufwerk, Optionen](docs/images/main-write-windows-light.png)
 
@@ -128,9 +128,9 @@ Konfigurationsprofil `info.schmoldt.thixflash`:
 - `DisableExternalDisks` erlaubt nur Sticks und Karten, keine externen Festplatten.
 - `DisableDownloads` schaltet „Images herunterladen“ ab.
 
-## Sync mit der ThixCloud
+## Sync mit der MatCloud
 
-Die ThixCloud (MatCloud) ist die selbst betriebene Cloud der Thix-Apps. ThixFlash nutzt ihre allgemeine Synchronisierung (App `flash`).
+Die MatCloud ist die selbst betriebene Cloud der Thix-Apps. ThixFlash nutzt ihre allgemeine Synchronisierung (App `flash`).
 
 **Verbinden:** Einstellungen › Cloud – die Adresse eintragen und im Browser anmelden (ThixFlash zeigt einen Code, du bestätigst ihn auf der Seite
 der Cloud) oder mit Benutzername und Passwort. Das Passwort wird nie gespeichert, nur ein Geräte-Token (DPAPI unter Windows, Schlüsselbund unter

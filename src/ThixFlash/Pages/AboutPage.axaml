@@ -34,7 +34,7 @@
               </Grid>
             </Border>
             <TextBlock TextWrapping="Wrap" LineHeight="21"
-                       Text="ThixFlash schreibt Images auf USB-Sticks, SD-Karten und externe Laufwerke – eine Alternative zu Rufus, balenaEtcher, Win32 Disk Imager und dem Raspberry Pi Imager: Windows-Installer mit den Optionen von Rufus (ohne TPM-Prüfung, lokales Konto …) und Windows To Go, Linux-ISOs, Raspberry Pi OS mit Einrichtung, eigene Dateien auf dem Stick, Sicherungen und Wiederherstellen, Profile – mit ThixCloud auf all deinen Computern." />
+                       Text="ThixFlash schreibt Images auf USB-Sticks, SD-Karten und externe Laufwerke – eine Alternative zu Rufus, balenaEtcher, Win32 Disk Imager und dem Raspberry Pi Imager: Windows-Installer mit den Optionen von Rufus (ohne TPM-Prüfung, lokales Konto …) und Windows To Go, Linux-ISOs, Raspberry Pi OS mit Einrichtung, eigene Dateien auf dem Stick, Sicherungen und Wiederherstellen, Profile – mit MatCloud auf all deinen Computern." />
             <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto">
               <TextBlock Text="Build" Theme="{StaticResource MatText.Muted}" Margin="0,3,24,3" />
               <TextBlock Grid.Column="1" x:Name="BuildText" Margin="0,3" />
