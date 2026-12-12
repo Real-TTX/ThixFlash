@@ -76,7 +76,7 @@ internal static class ThixFlashSetup
         {
             MatSetupMode.Uninstall =>
             [
-                MatSetupStep.Uninstall("Programm, Startmenü-Eintrag, Desktop-Verknüpfung und Autostart werden entfernt. Deine Profile bleiben erhalten (und in der ThixCloud, wenn verbunden); Sicherungen und Downloads sind deine Dateien und bleiben sowieso."),
+                MatSetupStep.Uninstall("Programm, Startmenü-Eintrag, Desktop-Verknüpfung und Autostart werden entfernt. Deine Profile bleiben erhalten (und in der MatCloud, wenn verbunden); Sicherungen und Downloads sind deine Dateien und bleiben sowieso."),
             ],
             MatSetupMode.Update =>
             [

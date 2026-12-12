@@ -148,7 +148,7 @@ public sealed class ProfileForm : UserControl
         _files.Load(input.EmbeddedFiles.Concat(input.LocalFiles));
         _title.Text = profile is null ? "Neues Profil" : profile.Name;
         _subtitle.Text = profile is null
-            ? "Ein Stick, wie du ihn immer machst – mit ThixCloud auf allen Geräten. Passwörter und Pfade dieses Computers bleiben hier."
+            ? "Ein Stick, wie du ihn immer machst – mit MatCloud auf allen Geräten. Passwörter und Pfade dieses Computers bleiben hier."
             : profile.Description.Length > 0 ? profile.Description : $"Profil · {Texts.CloudState(profile.SyncState)}";
         _deleteButton.IsVisible = profile is not null;
         _tabs.SelectedIndex = 0;

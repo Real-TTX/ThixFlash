@@ -189,7 +189,7 @@ public sealed class ProfilesPage : UserControl, IFlashPage
         _deleteButton.Click += async (_, _) => await DeleteAsync();
         var actions = new ActionBar { Children = { _newButton, _useButton, _editButton, _duplicateButton, _deleteButton } };
         return PageLayout.List("Profile",
-            "Ein Profil merkt sich einen Stick, wie du ihn immer machst: Image, Schreibweise, Windows-Optionen, Raspberry-Pi-Einrichtung und eigene Dateien – mit ThixCloud auf allen Geräten.",
+            "Ein Profil merkt sich einen Stick, wie du ihn immer machst: Image, Schreibweise, Windows-Optionen, Raspberry-Pi-Einrichtung und eigene Dateien – mit MatCloud auf allen Geräten.",
             _toolbar, _message, _table, actions, _count);
     }
 

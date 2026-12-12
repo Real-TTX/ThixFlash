@@ -22,7 +22,7 @@ network, a broken or newer-format file; an unknown kind of source is left out. W
 the ISO from the download folder.
 **Windows ISOs are never fetched through Microsoft's private download API**: it only answers after imitating the browser fingerprint check
 (ov-df.microsoft.com) – what Fido/Rufus do – and ThixFlash does not get around bot protection.
-**ThixCloud** (MatCloud, the cloud of all Thix apps, sibling repository `../MatCloud`, app id `flash`, the **general sync**, no module of its own)
+**MatCloud** (the cloud of all Thix apps, sibling repository `../MatCloud`, app id `flash`, the **general sync**, no module of its own)
 keeps the profiles the same on every device. UI language German; code, comments and identifiers English.
 
 Stack: **.NET 10**, C#. Desktop: **Avalonia 11.3** with **MatDesktop** (the desktop toolkit of MatDesign: Fluent in the colours of the tokens,
