@@ -141,7 +141,7 @@ Die MatCloud ist die selbst betriebene Cloud der Thix-Apps. ThixFlash nutzt ihre
 
 **Verbinden:** Einstellungen › Cloud – die Adresse eintragen und im Browser anmelden (ThixFlash zeigt einen Code, du bestätigst ihn auf der Seite
 der Cloud) oder mit Benutzername und Passwort. Das Passwort wird nie gespeichert, nur ein Geräte-Token (DPAPI unter Windows, Schlüsselbund unter
-macOS). Installiert ThixLauncher ThixFlash, übernimmt ThixFlash dessen Anmeldung.
+macOS). Installiert MatLauncher ThixFlash, übernimmt ThixFlash dessen Anmeldung.
 
 **Was abgeglichen wird:** die Profile mit ihren Optionen und kleinen eigenen Dateien (bis 256 KB je Datei). Die zuletzt gemachte Änderung gewinnt,
 Gelöschtes verschwindet überall. **Passwörter der Raspberry-Pi-Einrichtung und Pfade dieses Computers** (die Image-Datei, große Dateien und Ordner)
