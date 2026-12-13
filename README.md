@@ -103,6 +103,9 @@ nur – ein laufender Auftrag geht weiter, eine Mitteilung sagt, wenn er fertig 
 steht ThixFlash nur im Dock, solange sein Fenster offen ist. Ganz beenden geht über „Beenden“ im Symbol. Ist es aus, gibt es kein Symbol, und das
 Fenster zu schließen beendet ThixFlash; läuft gerade ein Auftrag, fragt es vorher.
 
+Tray-Standard (entschieden 13.12.2026): „Anwendung ins Tray minimieren“ aus, Autostart aus – ThixFlash ist ein gewöhnliches Programm.
+Der Autostart-Standard gilt nur für Neuinstallationen; ein eingerichteter Autostart bleibt. Auf dem Mac noch ungetestet.
+
 Ohne Fenster (für Skripte, Intune und Ähnliches):
 
 | Befehl | Wirkung |
