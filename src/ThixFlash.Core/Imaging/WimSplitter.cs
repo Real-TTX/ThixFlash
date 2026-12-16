@@ -19,8 +19,10 @@ internal static partial class WimSplitter
         : ProcessRunner.Find("wimlib-imagex", "/opt/homebrew/bin/wimlib-imagex", "/usr/local/bin/wimlib-imagex");
 
     public static string MissingToolMessage => OperatingSystem.IsWindows()
-        ? "DISM fehlt auf diesem Computer – ohne ihn lässt sich die install.wim (über 4 GB) nicht teilen."
-        : "Die install.wim ist größer als 4 GB und muss geteilt werden. Dafür braucht ThixFlash wimlib: im Terminal „brew install wimlib“ ausführen und erneut starten.";
+        ? T("DISM fehlt auf diesem Computer – ohne ihn lässt sich die install.wim (über 4 GB) nicht teilen.",
+            "DISM is missing on this computer – without it the install.wim (over 4 GB) cannot be split.")
+        : T("Die install.wim ist größer als 4 GB und muss geteilt werden. Dafür braucht ThixFlash wimlib: im Terminal „brew install wimlib“ ausführen und erneut starten.",
+            "The install.wim is larger than 4 GB and has to be split. ThixFlash needs wimlib for this: run “brew install wimlib” in Terminal and start again.");
 
     /// <summary>Splits <paramref name="wim"/> into <paramref name="folder"/>/install*.swm; returns the parts in order.</summary>
     public static List<string> Split(string wim, string folder, Action<double> progress, CancellationToken cancellationToken)
@@ -42,7 +44,7 @@ internal static partial class WimSplitter
         cancellationToken.ThrowIfCancellationRequested();
         if (!result.Succeeded)
         {
-            throw new IOException($"Die install.wim ließ sich nicht teilen: {result.Message}");
+            throw new IOException(F("Die install.wim ließ sich nicht teilen: {0}", "The install.wim could not be split: {0}", result.Message));
         }
 
         return Directory.GetFiles(folder, "install*.swm")

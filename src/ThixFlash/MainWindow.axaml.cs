@@ -56,12 +56,12 @@ public partial class MainWindow : MatWindow
         };
 
         var command = Ui.CommandKey.Name;
-        _navWrite = new MatNavItem("rocket", "Stick erstellen", $"{command}+1");
-        _navBackups = new MatNavItem("archive", "Sicherungen", $"{command}+2");
-        _navProfiles = new MatNavItem("sliders", "Profile", $"{command}+3");
-        _navDrives = new MatNavItem("hard-drive", "Laufwerke", $"{command}+4");
-        _navHistory = new MatNavItem("clock", "Verlauf", $"{command}+5");
-        _navSettings = new MatNavItem("settings", "Einstellungen", $"{command}+,");
+        _navWrite = new MatNavItem("rocket", T("Stick erstellen", "Create stick"), $"{command}+1");
+        _navBackups = new MatNavItem("archive", T("Sicherungen", "Backups"), $"{command}+2");
+        _navProfiles = new MatNavItem("sliders", T("Profile", "Profiles"), $"{command}+3");
+        _navDrives = new MatNavItem("hard-drive", T("Laufwerke", "Drives"), $"{command}+4");
+        _navHistory = new MatNavItem("clock", T("Verlauf", "History"), $"{command}+5");
+        _navSettings = new MatNavItem("settings", T("Einstellungen", "Settings"), $"{command}+,");
         Sidebar.Items.AddRange([_navWrite, _navBackups, _navProfiles, _navDrives, _navHistory]);
         Sidebar.Settings = _navSettings;
         Sidebar.Version = AppInfo.Version;
@@ -366,8 +366,8 @@ public partial class MainWindow : MatWindow
                 _ => "rocket",
             };
             StatusText.Text = progress is { Total: > 0 }
-                ? $"{Texts.PhaseName(progress.Phase)} · {progress.Fraction.ToString("P0", System.Globalization.CultureInfo.GetCultureInfo("de-DE"))}"
-                : progress is not null ? Texts.PhaseName(progress.Phase) : "Bereite vor …";
+                ? $"{Texts.PhaseName(progress.Phase)} · {progress.Fraction.ToString("P0", Culture)}"
+                : progress is not null ? Texts.PhaseName(progress.Phase) : T("Bereite vor …", "Preparing …");
             StatusProgress.IsVisible = true;
             StatusProgress.IsIndeterminate = progress is not { Total: > 0 };
             StatusProgress.Value = progress?.Fraction ?? 0;
@@ -381,9 +381,9 @@ public partial class MainWindow : MatWindow
         StatusIcon.Icon = "hard-drive";
         StatusText.Text = drives.Count switch
         {
-            0 => "Kein Laufwerk eingesteckt",
+            0 => T("Kein Laufwerk eingesteckt", "No drive plugged in"),
             1 => $"{drives[0].Name} · {Ui.FormatSize(drives[0].Size)}",
-            _ => $"{drives.Count} Laufwerke eingesteckt",
+            _ => F("{0} Laufwerke eingesteckt", "{0} drives plugged in", drives.Count),
         };
         StatusProgress.IsVisible = false;
         ToolTip.SetTip(StatusButton, drives.Count == 0 ? Texts.DriveHint(DriveService.HiddenExternalDisks) : string.Join("\n", drives.Select(Texts.DriveLine)));
@@ -428,12 +428,12 @@ public partial class MainWindow : MatWindow
         var status = SyncService.Status;
         (CloudText.Text, var dot) = status.State switch
         {
-            CloudState.Online => ($"Synchronisiert · {cloud.UserName}", "Mat.Success"),
-            CloudState.Syncing => ("Synchronisiere …", "Mat.Accent"),
-            CloudState.Connecting => ("Verbinde …", "Mat.Accent"),
-            CloudState.Offline => ("Cloud nicht erreichbar", "Mat.Warning"),
-            CloudState.SignedOut => ("Abgemeldet – neu anmelden", "Mat.Danger"),
-            _ => cloud.IsConnected ? ("Cloud verbunden", "Mat.Success") : ("Mit MatCloud verbinden", (string?)null),
+            CloudState.Online => (F("Synchronisiert · {0}", "Synced · {0}", cloud.UserName), "Mat.Success"),
+            CloudState.Syncing => (T("Synchronisiere …", "Syncing …"), "Mat.Accent"),
+            CloudState.Connecting => (T("Verbinde …", "Connecting …"), "Mat.Accent"),
+            CloudState.Offline => (T("Cloud nicht erreichbar", "Cloud not reachable"), "Mat.Warning"),
+            CloudState.SignedOut => (T("Abgemeldet – neu anmelden", "Signed out – sign in again"), "Mat.Danger"),
+            _ => cloud.IsConnected ? (T("Cloud verbunden", "Cloud connected"), "Mat.Success") : (T("Mit MatCloud verbinden", "Connect to MatCloud"), (string?)null),
         };
         CloudDot.IsVisible = dot is not null;
         if (dot is not null)
@@ -441,7 +441,7 @@ public partial class MainWindow : MatWindow
             CloudDot.Use(Shape.FillProperty, dot);
         }
 
-        var tip = status.LastSync is { } last ? $"{status.Message} (zuletzt {last:HH:mm:ss})" : status.Message;
+        var tip = status.LastSync is { } last ? F("{0} (zuletzt {1:HH:mm:ss})", "{0} (last {1:T})", status.Message, last) : status.Message;
         ToolTip.SetTip(CloudStatus, IsSidebarCollapsed ? $"{CloudText.Text}\n{tip}" : tip);
         AutomationProperties.SetName(CloudStatus, CloudText.Text);
     }

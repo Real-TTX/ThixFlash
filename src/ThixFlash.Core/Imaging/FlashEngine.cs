@@ -52,7 +52,7 @@ internal static partial class FlashEngine
         catch (OperationCanceledException)
         {
             log($"Job {job.Id}: cancelled");
-            return new JobResult { Cancelled = true, Message = "Abgebrochen.", Duration = watch.Elapsed };
+            return new JobResult { Cancelled = true, Message = T("Abgebrochen.", "Canceled."), Duration = watch.Elapsed };
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or InvalidFileSystemException
                                               or NotSupportedException or ArgumentException or InvalidOperationException or CryptographicException)
@@ -66,15 +66,15 @@ internal static partial class FlashEngine
 
     private static JobResult WriteRaw(FlashJob job, IProgress<JobProgress> progress, Action<string> log, CancellationToken cancellationToken)
     {
-        progress.Report(new JobProgress(JobPhase.Preparing, 0, 0, 0, "Bereite vor …"));
+        progress.Report(new JobProgress(JobPhase.Preparing, 0, 0, 0, T("Bereite vor …", "Preparing …")));
         using var target = DiskTarget.For(job.DriveId, job.DriveSize);
         using var source = ImageSource.Open(job.ImagePath);
         if (source.ContentLength is { } known && known > target.Length)
         {
-            return JobResult.Failed($"Das Image ({Bytes(known)}) ist größer als das Laufwerk ({Bytes(target.Length)}).");
+            return JobResult.Failed(F("Das Image ({0}) ist größer als das Laufwerk ({1}).", "The image ({0}) is larger than the drive ({1}).", Bytes(known), Bytes(target.Length)));
         }
 
-        progress.Report(new JobProgress(JobPhase.Unmounting, 0, 0, 0, "Laufwerk wird ausgehängt …"));
+        progress.Report(new JobProgress(JobPhase.Unmounting, 0, 0, 0, T("Laufwerk wird ausgehängt …", "Unmounting the drive …")));
         target.TakeOver(log);
         long written;
         string hash;
@@ -82,7 +82,7 @@ internal static partial class FlashEngine
         {
             var sector = target.SectorSize;
             ClearEnd(device, target.Length, sector);
-            var meter = new ProgressMeter(progress, JobPhase.Writing, source.ContentLength ?? source.FileLength, "Image wird geschrieben …");
+            var meter = new ProgressMeter(progress, JobPhase.Writing, source.ContentLength ?? source.FileLength, T("Image wird geschrieben …", "Writing the image …"));
             using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             var buffer = GC.AllocateUninitializedArray<byte>(CopyBuffer);
             written = 0;
@@ -98,7 +98,7 @@ internal static partial class FlashEngine
 
                 if (written + filled > target.Length)
                 {
-                    return JobResult.Failed($"Das Image ist größer als das Laufwerk ({Bytes(target.Length)}).");
+                    return JobResult.Failed(F("Das Image ist größer als das Laufwerk ({0}).", "The image is larger than the drive ({0}).", Bytes(target.Length)));
                 }
 
                 sha.AppendData(buffer, 0, filled);
@@ -110,7 +110,7 @@ internal static partial class FlashEngine
             }
 
             meter.Report(source.ContentLength is null ? source.FileLength : written, force: true);
-            progress.Report(new JobProgress(JobPhase.Finishing, 0, 0, 0, "Daten werden auf das Laufwerk geschrieben …"));
+            progress.Report(new JobProgress(JobPhase.Finishing, 0, 0, 0, T("Daten werden auf das Laufwerk geschrieben …", "Writing the data to the drive …")));
             device.Flush();
             hash = Convert.ToHexStringLower(sha.GetHashAndReset());
         }
@@ -119,17 +119,19 @@ internal static partial class FlashEngine
         if (job.ExpectedSha256.Length > 0 && job.ExpectedSha256 != hash)
         {
             target.Release(eject: false, log);
-            return JobResult.Failed("Das Image ist beschädigt: seine Prüfsumme stimmt nicht mit der des Katalogs überein. Bitte neu herunterladen.");
+            return JobResult.Failed(T("Das Image ist beschädigt: seine Prüfsumme stimmt nicht mit der des Katalogs überein. Bitte neu herunterladen.",
+                "The image is damaged: its checksum does not match the one in the catalog. Please download it again."));
         }
 
         if (job.Verify)
         {
             using var device = target.Open(write: false);
-            var read = HashOf(device, written, target.SectorSize, new ProgressMeter(progress, JobPhase.Verifying, written, "Geschriebenes wird geprüft …"), cancellationToken);
+            var read = HashOf(device, written, target.SectorSize, new ProgressMeter(progress, JobPhase.Verifying, written, T("Geschriebenes wird geprüft …", "Verifying what was written …")), cancellationToken);
             if (read != hash)
             {
                 target.Release(eject: false, log);
-                return JobResult.Failed("Die Prüfung ist fehlgeschlagen: was auf dem Laufwerk steht, ist nicht das Image. Das Laufwerk ist vermutlich defekt oder eine Fälschung (kleiner als angegeben).");
+                return JobResult.Failed(T("Die Prüfung ist fehlgeschlagen: was auf dem Laufwerk steht, ist nicht das Image. Das Laufwerk ist vermutlich defekt oder eine Fälschung (kleiner als angegeben).",
+                    "Verification failed: what is on the drive is not the image. The drive is probably faulty or a fake (smaller than stated)."));
             }
         }
 
@@ -139,32 +141,35 @@ internal static partial class FlashEngine
             extra = CustomizeRawImage(job, target, progress, log, cancellationToken);
         }
 
-        progress.Report(new JobProgress(JobPhase.Finishing, 0, 0, 0, "Laufwerk wird freigegeben …"));
+        progress.Report(new JobProgress(JobPhase.Finishing, 0, 0, 0, T("Laufwerk wird freigegeben …", "Releasing the drive …")));
         target.Release(job.Eject, log);
         return new JobResult
         {
             Success = true,
             Bytes = written,
             Sha256 = hash,
-            Message = (job.Verify ? "Geschrieben und geprüft." : "Geschrieben.") + (extra.Length > 0 ? " " + extra : ""),
+            Message = (job.Verify ? T("Geschrieben und geprüft.", "Written and verified.") : T("Geschrieben.", "Written.")) +(extra.Length > 0 ? " " + extra : ""),
         };
     }
 
     /// <summary>After a raw image: the own files and the Raspberry Pi setup into its first FAT partition.</summary>
     private static string CustomizeRawImage(FlashJob job, DiskTarget target, IProgress<JobProgress> progress, Action<string> log, CancellationToken cancellationToken)
     {
-        progress.Report(new JobProgress(JobPhase.Customizing, 0, 0, 0, "Einrichtung und eigene Dateien werden geschrieben …"));
+        progress.Report(new JobProgress(JobPhase.Customizing, 0, 0, 0, T("Einrichtung und eigene Dateien werden geschrieben …", "Writing the setup and custom files …")));
         using var device = target.Open(write: true);
         using var cache = new BlockCacheStream(device, target.Length, isBlank: false);
         var boot = PartitionReader.Read(cache, target.SectorSize).FirstOrDefault(partition => partition.IsFatLike && PartitionReader.HasFatAt(cache, partition.Start))
-                   ?? throw new InvalidDataException("Das Image hat keine FAT-Partition – eigene Dateien und die Einrichtung haben keinen Platz.");
+                   ?? throw new InvalidDataException(T("Das Image hat keine FAT-Partition – eigene Dateien und die Einrichtung haben keinen Platz.",
+                       "The image has no FAT partition – there is no room for custom files and the setup."));
         var messages = new List<string>();
         using (var fat = new FatFileSystem(new SubStream(cache, boot.Start, boot.Length), Ownership.None))
         {
             if (job.Files.Count > 0)
             {
                 Customizer.CopyFiles(fat, job.Files, null, cancellationToken);
-                messages.Add($"{job.Files.Count} eigene Datei(en) kopiert.");
+                messages.Add(job.Files.Count == 1
+                    ? T("1 eigene Datei(en) kopiert.", "1 custom file copied.")
+                    : F("{0} eigene Datei(en) kopiert.", "{0} custom files copied.", job.Files.Count));
             }
 
             if (job.RaspberryPi is { } setup)
@@ -181,7 +186,7 @@ internal static partial class FlashEngine
 
     private static JobResult WriteFiles(FlashJob job, IProgress<JobProgress> progress, Action<string> log, CancellationToken cancellationToken)
     {
-        progress.Report(new JobProgress(JobPhase.Preparing, 0, 0, 0, "ISO wird gelesen …"));
+        progress.Report(new JobProgress(JobPhase.Preparing, 0, 0, 0, T("ISO wird gelesen …", "Reading the ISO …")));
         using var target = DiskTarget.For(job.DriveId, job.DriveSize);
         using var isoFile = new FileStream(job.ImagePath, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20);
         using var iso = ImageInspector.OpenIso(isoFile);
@@ -195,7 +200,8 @@ internal static partial class FlashEngine
             {
                 if (!string.Equals(ImageInspector.CleanPath(path), "sources/install.wim", StringComparison.OrdinalIgnoreCase))
                 {
-                    return JobResult.Failed($"„{ImageInspector.CleanPath(path)}“ ist größer als 4 GB – FAT32 kann diese Datei nicht aufnehmen. Schreibe das Image im DD-Modus.");
+                    return JobResult.Failed(F("„{0}“ ist größer als 4 GB – FAT32 kann diese Datei nicht aufnehmen. Schreibe das Image im DD-Modus.",
+                        "“{0}” is larger than 4 GB – FAT32 cannot hold this file. Write the image in DD mode.", ImageInspector.CleanPath(path)));
                 }
 
                 parts = SplitWim(iso, path, length, temp, progress, cancellationToken);
@@ -206,19 +212,19 @@ internal static partial class FlashEngine
             var total = copyFiles.Sum(file => file.Length) + parts.Sum(part => new FileInfo(part).Length) + Customizer.SizeOf(job.Files);
             if (total + 64 * MiB > target.Length)
             {
-                return JobResult.Failed($"Das Laufwerk ist zu klein: es braucht {Bytes(total + 64 * MiB)}, hat aber {Bytes(target.Length)}.");
+                return JobResult.Failed(F("Das Laufwerk ist zu klein: es braucht {0}, hat aber {1}.", "The drive is too small: it needs {0} but has {1}.", Bytes(total + 64 * MiB), Bytes(target.Length)));
             }
 
-            progress.Report(new JobProgress(JobPhase.Unmounting, 0, 0, 0, "Laufwerk wird ausgehängt …"));
+            progress.Report(new JobProgress(JobPhase.Unmounting, 0, 0, 0, T("Laufwerk wird ausgehängt …", "Unmounting the drive …")));
             target.TakeOver(log);
             var hashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             using (var device = target.Open(write: true))
             using (var cache = new BlockCacheStream(device, target.Length, isBlank: true))
             {
-                progress.Report(new JobProgress(JobPhase.Partitioning, 0, 0, 0, "Partition und FAT32 werden angelegt …"));
+                progress.Report(new JobProgress(JobPhase.Partitioning, 0, 0, 0, T("Partition und FAT32 werden angelegt …", "Creating the partition and FAT32 …")));
                 ClearStartAndEnd(cache, target.Length);
                 using var fat = CreateFatVolume(cache, target.Length, target.SectorSize, job.Scheme, VolumeLabel(job.VolumeLabel, iso.VolumeLabel), log);
-                var meter = new ProgressMeter(progress, JobPhase.Copying, total, "Dateien werden kopiert …");
+                var meter = new ProgressMeter(progress, JobPhase.Copying, total, T("Dateien werden kopiert …", "Copying files …"));
                 long done = 0;
                 foreach (var folder in iso.GetDirectories("", "*.*", SearchOption.AllDirectories).Select(FatPath).OrderBy(folder => folder.Length))
                 {
@@ -228,7 +234,7 @@ internal static partial class FlashEngine
                 foreach (var (path, length) in copyFiles)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    meter.Message = $"Kopiere {ImageInspector.CleanPath(path)} …";
+                    meter.Message = F("Kopiere {0} …", "Copying {0} …", ImageInspector.CleanPath(path));
                     using var input = iso.OpenFile(path, FileMode.Open, FileAccess.Read);
                     var fatPath = FatPath(path);
                     hashes[fatPath] = CopyInto(fat, fatPath, input, bytes => meter.Report(done + bytes), cancellationToken);
@@ -238,7 +244,7 @@ internal static partial class FlashEngine
                 foreach (var part in parts)
                 {
                     var name = @"sources\" + Path.GetFileName(part);
-                    meter.Message = $"Kopiere sources/{Path.GetFileName(part)} …";
+                    meter.Message = F("Kopiere sources/{0} …", "Copying sources/{0} …", Path.GetFileName(part));
                     using var input = File.OpenRead(part);
                     var partLength = input.Length;
                     hashes[name] = CopyInto(fat, name, input, bytes => meter.Report(done + bytes), cancellationToken);
@@ -258,7 +264,7 @@ internal static partial class FlashEngine
                 }
 
                 meter.Report(total, force: true);
-                progress.Report(new JobProgress(JobPhase.Finishing, 0, 0, 0, "Daten werden auf das Laufwerk geschrieben …"));
+                progress.Report(new JobProgress(JobPhase.Finishing, 0, 0, 0, T("Daten werden auf das Laufwerk geschrieben …", "Writing the data to the drive …")));
             }
 
             if (job.Verify)
@@ -267,20 +273,21 @@ internal static partial class FlashEngine
                 if (failed is not null)
                 {
                     target.Release(eject: false, log);
-                    return JobResult.Failed($"Die Prüfung ist fehlgeschlagen: „{failed.Replace('\\', '/')}“ ist auf dem Laufwerk nicht so wie im Image. Das Laufwerk ist vermutlich defekt.");
+                    return JobResult.Failed(F("Die Prüfung ist fehlgeschlagen: „{0}“ ist auf dem Laufwerk nicht so wie im Image. Das Laufwerk ist vermutlich defekt.",
+                        "Verification failed: “{0}” on the drive is not the same as in the image. The drive is probably faulty.", failed.Replace('\\', '/')));
                 }
             }
 
-            progress.Report(new JobProgress(JobPhase.Finishing, 0, 0, 0, "Laufwerk wird freigegeben …"));
+            progress.Report(new JobProgress(JobPhase.Finishing, 0, 0, 0, T("Laufwerk wird freigegeben …", "Releasing the drive …")));
             target.Release(job.Eject && !job.BiosBoot, log);
             var biosNote = job.BiosBoot && job.Scheme == PartitionScheme.Mbr ? BiosBoot.Install(job, iso, temp, log) : "";
-            var splitNote = parts.Count > 0 ? $" Die install.wim wurde in {parts.Count} Teile geteilt." : "";
-            var unattendNote = unattend is not null ? " Die Windows-Optionen liegen als autounattend.xml bei." : "";
+            var splitNote = parts.Count > 0 ? F(" Die install.wim wurde in {0} Teile geteilt.", " The install.wim was split into {0} parts.", parts.Count) : "";
+            var unattendNote = unattend is not null ? T(" Die Windows-Optionen liegen als autounattend.xml bei.", " The Windows options are included as autounattend.xml.") : "";
             return new JobResult
             {
                 Success = true,
                 Bytes = total,
-                Message = $"{files.Count} Dateien kopiert{(job.Verify ? " und geprüft" : "")}.{splitNote}{unattendNote}{biosNote}",
+                Message = FilesCopied(files.Count, job.Verify) + splitNote + unattendNote + biosNote,
             };
         }
         finally
@@ -288,6 +295,11 @@ internal static partial class FlashEngine
             TryDelete(temp);
         }
     }
+
+    /// <summary>"12 Dateien kopiert und geprüft." – the start of the result of a stick built from files.</summary>
+    private static string FilesCopied(int count, bool verified) => verified
+        ? F("{0} Dateien kopiert und geprüft.", "{0} files copied and verified.", count)
+        : F("{0} Dateien kopiert.", "{0} files copied.", count);
 
     // ---- Archive (Unraid: the files of a zip onto FAT32 "UNRAID") ------------------------------------------------------
 
@@ -300,13 +312,14 @@ internal static partial class FlashEngine
 
     private static JobResult WriteArchive(FlashJob job, IProgress<JobProgress> progress, Action<string> log, CancellationToken cancellationToken)
     {
-        progress.Report(new JobProgress(JobPhase.Preparing, 0, 0, 0, "Archiv wird gelesen …"));
+        progress.Report(new JobProgress(JobPhase.Preparing, 0, 0, 0, T("Archiv wird gelesen …", "Reading the archive …")));
         using var target = DiskTarget.For(job.DriveId, job.DriveSize);
         using var zipFile = new FileStream(job.ImagePath, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20);
         using var zip = new ZipArchive(zipFile, ZipArchiveMode.Read);
         if (!UnraidSetup.IsUnraid(zip))
         {
-            return JobResult.Failed("Dieses ZIP-Archiv ist kein Unraid-Release – im ISO-Modus schreibt ThixFlash nur ISOs und Unraid.");
+            return JobResult.Failed(T("Dieses ZIP-Archiv ist kein Unraid-Release – im ISO-Modus schreibt ThixFlash nur ISOs und Unraid.",
+                "This zip archive is not an Unraid release – in ISO mode ThixFlash writes only ISOs and Unraid."));
         }
 
         var zipHasEfi = UnraidSetup.HasEfiFolder(zip);
@@ -322,7 +335,8 @@ internal static partial class FlashEngine
 
             if (!UnraidSetup.IsSafe(path))
             {
-                return JobResult.Failed($"Das Archiv enthält einen Pfad außerhalb des Sticks („{entry.FullName}“) – ThixFlash schreibt es nicht.");
+                return JobResult.Failed(F("Das Archiv enthält einen Pfad außerhalb des Sticks („{0}“) – ThixFlash schreibt es nicht.",
+                    "The archive contains a path outside the stick (“{0}”) – ThixFlash does not write it.", entry.FullName));
             }
 
             path = UnraidSetup.TargetPath(path, zipHasEfi);
@@ -334,7 +348,7 @@ internal static partial class FlashEngine
 
             if (entry.Length > FatMaxFileSize)
             {
-                return JobResult.Failed($"„{path}“ ist größer als 4 GB – FAT32 kann diese Datei nicht aufnehmen.");
+                return JobResult.Failed(F("„{0}“ ist größer als 4 GB – FAT32 kann diese Datei nicht aufnehmen.", "“{0}” is larger than 4 GB – FAT32 cannot hold this file.", path));
             }
 
             files.Add((entry, path));
@@ -347,10 +361,10 @@ internal static partial class FlashEngine
         var total = files.Sum(file => file.Entry.Length) + Customizer.SizeOf(job.Files);
         if (total + 64 * MiB > target.Length)
         {
-            return JobResult.Failed($"Das Laufwerk ist zu klein: es braucht {Bytes(total + 64 * MiB)}, hat aber {Bytes(target.Length)}.");
+            return JobResult.Failed(F("Das Laufwerk ist zu klein: es braucht {0}, hat aber {1}.", "The drive is too small: it needs {0} but has {1}.", Bytes(total + 64 * MiB), Bytes(target.Length)));
         }
 
-        progress.Report(new JobProgress(JobPhase.Unmounting, 0, 0, 0, "Laufwerk wird ausgehängt …"));
+        progress.Report(new JobProgress(JobPhase.Unmounting, 0, 0, 0, T("Laufwerk wird ausgehängt …", "Unmounting the drive …")));
         target.TakeOver(log);
         var hashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var checksumFiles = new List<(string Path, string Text)>();
@@ -358,7 +372,7 @@ internal static partial class FlashEngine
         using (var device = target.Open(write: true))
         using (var cache = new BlockCacheStream(device, target.Length, isBlank: true))
         {
-            progress.Report(new JobProgress(JobPhase.Partitioning, 0, 0, 0, "Partition und FAT32 „UNRAID“ werden angelegt …"));
+            progress.Report(new JobProgress(JobPhase.Partitioning, 0, 0, 0, T("Partition und FAT32 „UNRAID“ werden angelegt …", "Creating the partition and FAT32 “UNRAID” …")));
             ClearStartAndEnd(cache, target.Length);
 
             // MBR, as Unraid's USB Creator makes it (make_bootable puts the BIOS boot code into it), FAT32 named UNRAID
@@ -368,12 +382,12 @@ internal static partial class FlashEngine
                 fat.CreateDirectory(folder.Replace('/', '\\'));
             }
 
-            var meter = new ProgressMeter(progress, JobPhase.Copying, total, "Dateien werden kopiert …");
+            var meter = new ProgressMeter(progress, JobPhase.Copying, total, T("Dateien werden kopiert …", "Copying files …"));
             long done = 0;
             foreach (var (entry, path) in files)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                meter.Message = $"Kopiere {path} …";
+                meter.Message = F("Kopiere {0} …", "Copying {0} …", path);
                 var fatPath = path.Replace('/', '\\');
                 if (path.EndsWith(".sha256", StringComparison.OrdinalIgnoreCase) || path.StartsWith("config/", StringComparison.OrdinalIgnoreCase))
                 {
@@ -414,7 +428,7 @@ internal static partial class FlashEngine
             }
 
             meter.Report(total, force: true);
-            progress.Report(new JobProgress(JobPhase.Finishing, 0, 0, 0, "Daten werden auf das Laufwerk geschrieben …"));
+            progress.Report(new JobProgress(JobPhase.Finishing, 0, 0, 0, T("Daten werden auf das Laufwerk geschrieben …", "Writing the data to the drive …")));
         }
 
         log($"{files.Count} files of the archive written{(patched.Count > 0 ? ", set up: " + string.Join(", ", patched) : "")}");
@@ -422,7 +436,8 @@ internal static partial class FlashEngine
         if (broken is not null)
         {
             target.Release(eject: false, log);
-            return JobResult.Failed($"Das Archiv ist beschädigt: „{broken.Replace('\\', '/')}“ stimmt nicht mit seiner Prüfsumme überein. Bitte neu herunterladen.");
+            return JobResult.Failed(F("Das Archiv ist beschädigt: „{0}“ stimmt nicht mit seiner Prüfsumme überein. Bitte neu herunterladen.",
+                "The archive is damaged: “{0}” does not match its checksum. Please download it again.", broken.Replace('\\', '/')));
         }
 
         if (job.Verify)
@@ -431,19 +446,21 @@ internal static partial class FlashEngine
             if (failed is not null)
             {
                 target.Release(eject: false, log);
-                return JobResult.Failed($"Die Prüfung ist fehlgeschlagen: „{failed.Replace('\\', '/')}“ ist auf dem Laufwerk nicht so wie im Archiv. Das Laufwerk ist vermutlich defekt.");
+                return JobResult.Failed(F("Die Prüfung ist fehlgeschlagen: „{0}“ ist auf dem Laufwerk nicht so wie im Archiv. Das Laufwerk ist vermutlich defekt.",
+                    "Verification failed: “{0}” on the drive is not the same as in the archive. The drive is probably faulty.", failed.Replace('\\', '/')));
             }
         }
 
-        progress.Report(new JobProgress(JobPhase.Finishing, 0, 0, 0, "Laufwerk wird freigegeben …"));
+        progress.Report(new JobProgress(JobPhase.Finishing, 0, 0, 0, T("Laufwerk wird freigegeben …", "Releasing the drive …")));
         target.Release(job.Eject, log);
-        var setupNote = patched.Count > 0 ? " Servername und Netzwerk sind eingetragen." : "";
+        var setupNote = patched.Count > 0 ? T(" Servername und Netzwerk sind eingetragen.", " The server name and network are set.") : "";
         return new JobResult
         {
             Success = true,
             Bytes = total,
-            Message = $"{files.Count} Dateien kopiert{(job.Verify ? " und geprüft" : "")}.{setupNote} Der Stick startet per UEFI; "
-                      + "für einen PC, der nur mit BIOS startet, make_bootable auf dem Stick als Administrator ausführen.",
+            Message = FilesCopied(files.Count, job.Verify) + setupNote
+                      + T(" Der Stick startet per UEFI; für einen PC, der nur mit BIOS startet, make_bootable auf dem Stick als Administrator ausführen.",
+                          " The stick starts via UEFI; for a PC that only starts with BIOS, run make_bootable on the stick as administrator."),
         };
     }
 
@@ -494,18 +511,19 @@ internal static partial class FlashEngine
         var free = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(temp))!).AvailableFreeSpace;
         if (free < length * 2 + 512 * MiB)
         {
-            throw new IOException($"Zum Teilen der install.wim braucht ThixFlash {Bytes(length * 2)} freien Platz auf dem Computer (frei: {Bytes(free)}).");
+            throw new IOException(F("Zum Teilen der install.wim braucht ThixFlash {0} freien Platz auf dem Computer (frei: {1}).",
+                "To split the install.wim, ThixFlash needs {0} of free space on the computer (free: {1}).", Bytes(length * 2), Bytes(free)));
         }
 
         var wim = Path.Combine(temp, "install.wim");
-        var meter = new ProgressMeter(progress, JobPhase.Splitting, length, "install.wim wird aus dem ISO kopiert …");
+        var meter = new ProgressMeter(progress, JobPhase.Splitting, length, T("install.wim wird aus dem ISO kopiert …", "Copying install.wim from the ISO …"));
         using (var input = iso.OpenFile(path, FileMode.Open, FileAccess.Read))
         using (var output = new FileStream(wim, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20))
         {
             Copy(input, output, bytes => meter.Report(bytes), cancellationToken);
         }
 
-        var split = new ProgressMeter(progress, JobPhase.Splitting, 1000, "install.wim wird geteilt (größer als 4 GB) …");
+        var split = new ProgressMeter(progress, JobPhase.Splitting, 1000, T("install.wim wird geteilt (größer als 4 GB) …", "Splitting install.wim (larger than 4 GB) …"));
         var parts = WimSplitter.Split(wim, Path.Combine(temp, "parts"), fraction => split.Report((long)(fraction * 1000)), cancellationToken);
         File.Delete(wim);
         return parts;
@@ -527,7 +545,7 @@ internal static partial class FlashEngine
         var partition = PartitionReader.Read(cache, target.SectorSize).First(candidate => candidate.IsFatLike);
         using var fat = new FatFileSystem(new SubStream(cache, partition.Start, partition.Length), Ownership.None);
         var total = hashes.Keys.Sum(path => fat.FileExists(path) ? fat.GetFileLength(path) : 0);
-        var meter = new ProgressMeter(progress, JobPhase.Verifying, total, "Kopierte Dateien werden geprüft …");
+        var meter = new ProgressMeter(progress, JobPhase.Verifying, total, T("Kopierte Dateien werden geprüft …", "Verifying the copied files …"));
         long done = 0;
         foreach (var (path, expected) in hashes)
         {
@@ -556,7 +574,7 @@ internal static partial class FlashEngine
 
     private static JobResult Backup(FlashJob job, IProgress<JobProgress> progress, Action<string> log, CancellationToken cancellationToken)
     {
-        progress.Report(new JobProgress(JobPhase.Preparing, 0, 0, 0, "Bereite vor …"));
+        progress.Report(new JobProgress(JobPhase.Preparing, 0, 0, 0, T("Bereite vor …", "Preparing …")));
         using var target = DiskTarget.For(job.DriveId, job.DriveSize);
         var output = job.ImagePath;
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
@@ -580,7 +598,7 @@ internal static partial class FlashEngine
             using var file = new FileStream(output, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20);
             using (var sink = OpenBackupSink(file, job.BackupFormat, Path.GetFileName(output), out var zip))
             {
-                var meter = new ProgressMeter(progress, JobPhase.Reading, length, "Laufwerk wird gelesen …");
+                var meter = new ProgressMeter(progress, JobPhase.Reading, length, T("Laufwerk wird gelesen …", "Reading the drive …"));
                 hash = HashOf(device, length, target.SectorSize, meter, cancellationToken, sink);
                 sink.Flush();
                 zip?.Dispose();
@@ -598,7 +616,7 @@ internal static partial class FlashEngine
         }
 
         log($"Backup done, SHA-256 {hash}");
-        return new JobResult { Success = true, Bytes = length, Sha256 = hash, Message = $"Gesichert: {Bytes(length)} in {Path.GetFileName(output)}." };
+        return new JobResult { Success = true, Bytes = length, Sha256 = hash, Message = F("Gesichert: {0} in {1}.", "Backed up: {0} in {1}.", Bytes(length), Path.GetFileName(output)) };
     }
 
     private static Stream OpenBackupSink(FileStream file, BackupFormat format, string fileName, out ZipArchive? zip)
@@ -624,11 +642,11 @@ internal static partial class FlashEngine
     {
         using var target = DiskTarget.For(job.DriveId, job.DriveSize);
         var label = VolumeLabel(job.VolumeLabel, "USB");
-        progress.Report(new JobProgress(JobPhase.Unmounting, 0, 0, 0, "Laufwerk wird ausgehängt …"));
+        progress.Report(new JobProgress(JobPhase.Unmounting, 0, 0, 0, T("Laufwerk wird ausgehängt …", "Unmounting the drive …")));
         if (job.FileSystem == FormatFileSystem.Fat32 || target is FileDiskTarget)
         {
             target.TakeOver(log);
-            progress.Report(new JobProgress(JobPhase.Formatting, 0, 0, 0, "FAT32 wird angelegt …"));
+            progress.Report(new JobProgress(JobPhase.Formatting, 0, 0, 0, T("FAT32 wird angelegt …", "Creating FAT32 …")));
             using (var device = target.Open(write: true))
             using (var cache = new BlockCacheStream(device, target.Length, isBlank: true))
             {
@@ -637,18 +655,18 @@ internal static partial class FlashEngine
             }
 
             target.Release(job.Eject, log);
-            return new JobResult { Success = true, Message = $"Formatiert: FAT32 „{label}“." };
+            return new JobResult { Success = true, Message = F("Formatiert: FAT32 „{0}“.", "Formatted: FAT32 “{0}”.", label) };
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        progress.Report(new JobProgress(JobPhase.Formatting, 0, 0, 0, $"{FileSystemName(job.FileSystem)} wird angelegt …"));
+        progress.Report(new JobProgress(JobPhase.Formatting, 0, 0, 0, F("{0} wird angelegt …", "Creating {0} …", FileSystemName(job.FileSystem))));
         SystemFormatter.Format(target, job.FileSystem, job.Scheme, label, log);
         if (job.Eject)
         {
             target.Release(true, log);
         }
 
-        return new JobResult { Success = true, Message = $"Formatiert: {FileSystemName(job.FileSystem)} „{label}“." };
+        return new JobResult { Success = true, Message = F("Formatiert: {0} „{1}“.", "Formatted: {0} “{1}”.", FileSystemName(job.FileSystem), label) };
     }
 
     internal static string FileSystemName(FormatFileSystem fileSystem) => fileSystem switch
@@ -675,7 +693,7 @@ internal static partial class FlashEngine
             var read = Fill(device, buffer.AsSpan(0, padded));
             if (read < wanted)
             {
-                throw new IOException("Das Laufwerk lässt sich nicht bis zum Ende lesen.");
+                throw new IOException(T("Das Laufwerk lässt sich nicht bis zum Ende lesen.", "The drive cannot be read to the end."));
             }
 
             sha.AppendData(buffer, 0, wanted);
@@ -762,17 +780,17 @@ internal static partial class FlashEngine
             unit++;
         }
 
-        return unit == 0 ? $"{bytes} B" : value.ToString(value >= 100 ? "0" : "0.0", System.Globalization.CultureInfo.GetCultureInfo("de-DE")) + " " + units[unit];
+        return unit == 0 ? $"{bytes} B" : value.ToString(value >= 100 ? "0" : "0.0", System.Globalization.CultureInfo.DefaultThreadCurrentCulture ?? System.Globalization.CultureInfo.CurrentCulture) + " " + units[unit];
     }
 
-    /// <summary>A failure in German, with what the person can do.</summary>
+    /// <summary>A failure in the language in force, with what the person can do.</summary>
     private static string Explain(Exception exception) => exception switch
     {
-        UnauthorizedAccessException => "Kein Zugriff auf das Laufwerk – ThixFlash braucht dafür Administratorrechte.",
-        IOException io when io.HResult == unchecked((int)0x80070013) => "Das Laufwerk ist schreibgeschützt (Schalter an der SD-Karte?).",
-        IOException io when io.HResult == unchecked((int)0x80070015) || io.HResult == unchecked((int)0x8007001F) => "Das Laufwerk ist nicht mehr da (abgezogen?).",
-        InvalidDataException data => $"Das Image ist beschädigt oder unvollständig ({data.Message}).",
-        InvalidFileSystemException fs => $"Das Dateisystem ließ sich nicht lesen ({fs.Message}).",
+        UnauthorizedAccessException => T("Kein Zugriff auf das Laufwerk – ThixFlash braucht dafür Administratorrechte.", "No access to the drive – ThixFlash needs administrator rights for this."),
+        IOException io when io.HResult == unchecked((int)0x80070013) => T("Das Laufwerk ist schreibgeschützt (Schalter an der SD-Karte?).", "The drive is write-protected (the switch on the SD card?)."),
+        IOException io when io.HResult == unchecked((int)0x80070015) || io.HResult == unchecked((int)0x8007001F) => T("Das Laufwerk ist nicht mehr da (abgezogen?).", "The drive is gone (unplugged?)."),
+        InvalidDataException data => F("Das Image ist beschädigt oder unvollständig ({0}).", "The image is damaged or incomplete ({0}).", data.Message),
+        InvalidFileSystemException fs => F("Das Dateisystem ließ sich nicht lesen ({0}).", "The file system could not be read ({0}).", fs.Message),
         _ => exception.Message,
     };
 

@@ -120,7 +120,7 @@ internal static partial class ImageInspector
                 ContentSize = fileSize,
                 Kind = ImageKind.Iso,
                 Flavor = ImageFlavor.WindowsInstaller,
-                Title = $"{version} – Installation",
+                Title = F("{0} – Installation", "{0} – Installer", version),
                 Label = label,
                 IsHybrid = false,
                 HasEfiBoot = hasEfi,

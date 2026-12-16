@@ -105,7 +105,8 @@ public partial class App : Application
     {
         if (await Task.Run(() => SyncService.ConnectFromLauncherAsync()) is { } account)
         {
-            Ui.Post(() => _trayIcon?.ShowNotification("Mit der MatCloud verbunden", $"ThixFlash gleicht deine Profile jetzt mit der MatCloud ab (Konto {account}, angemeldet von MatLauncher)."));
+            Ui.Post(() => _trayIcon?.ShowNotification(T("Mit der MatCloud verbunden", "Connected to MatCloud"),
+                F("ThixFlash gleicht deine Profile jetzt mit der MatCloud ab (Konto {0}, angemeldet von MatLauncher).", "ThixFlash now syncs your profiles with MatCloud (account {0}, signed in by MatLauncher).", account)));
         }
     }
 
@@ -160,7 +161,7 @@ public partial class App : Application
             _trayIcon?.SetUpdateAvailable(result.IsUpdateAvailable);
             if (result is { IsUpdateAvailable: true, Manifest: { } manifest } && !SettingsService.Get().InstallUpdatesAutomatically)
             {
-                _trayIcon?.ShowNotification("Update verfügbar", $"ThixFlash {manifest.Version} kann installiert werden (Einstellungen › Updates).");
+                _trayIcon?.ShowNotification(T("Update verfügbar", "Update available"), F("ThixFlash {0} kann installiert werden (Einstellungen › Updates).", "ThixFlash {0} can be installed (Settings › Updates).", manifest.Version));
             }
         };
         UpdateCoordinator.Start();
@@ -201,10 +202,10 @@ public partial class App : Application
         var (job, result) = (outcome.Job, outcome.Result);
         var title = result.Success ? job.Kind switch
         {
-            JobKind.Backup => "Sicherung fertig",
-            JobKind.Format => "Formatiert",
-            _ => "Stick fertig",
-        } : result.Cancelled ? "Abgebrochen" : "Fehlgeschlagen";
+            JobKind.Backup => T("Sicherung fertig", "Backup done"),
+            JobKind.Format => T("Formatiert", "Formatted"),
+            _ => T("Stick fertig", "Stick done"),
+        } : result.Cancelled ? T("Abgebrochen", "Canceled") : T("Fehlgeschlagen", "Failed");
         _trayIcon?.ShowNotification(title, $"{Texts.JobTitle(job)}: {result.Message}", isWarning: !result.Success, navigate: window => window.ShowJob(job));
     });
 
@@ -216,8 +217,9 @@ public partial class App : Application
     {
         if (FlashService.Current is { } job)
         {
-            if (!await Dialogs.ConfirmDialog.AskAsync(_mainWindow is { IsVisible: true } ? _mainWindow : null, "Auftrag abbrechen und beenden?",
-                    $"„{Texts.JobTitle(job)}“ läuft noch. Beenden bricht ihn ab – das Laufwerk muss danach neu beschrieben werden.", "Abbrechen und beenden", isDestructive: true))
+            if (!await Dialogs.ConfirmDialog.AskAsync(_mainWindow is { IsVisible: true } ? _mainWindow : null, T("Auftrag abbrechen und beenden?", "Cancel the job and quit?"),
+                    F("„{0}“ läuft noch. Beenden bricht ihn ab – das Laufwerk muss danach neu beschrieben werden.", "“{0}” is still running. Quitting cancels it – the drive has to be written again afterwards.", Texts.JobTitle(job)),
+                    T("Abbrechen und beenden", "Cancel and quit"), isDestructive: true))
             {
                 return;
             }
@@ -478,6 +480,6 @@ public partial class App : Application
             return;
         }
 
-        _trayIcon?.ShowNotification("Unerwarteter Fehler", $"{e.Exception.Message} – Details im Protokoll ({AppPaths.LogDirectory}).", isWarning: true);
+        _trayIcon?.ShowNotification(T("Unerwarteter Fehler", "Unexpected error"), F("{0} – Details im Protokoll ({1}).", "{0} – details in the log ({1}).", e.Exception.Message, AppPaths.LogDirectory), isWarning: true);
     }
 }

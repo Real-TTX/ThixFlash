@@ -18,38 +18,38 @@ namespace ThixFlash.Pages;
 /// </summary>
 public sealed class ProfileForm : UserControl
 {
-    private static readonly string[] Modes = ["Wie für das Image vorgeschlagen", ImageService.ModeName(WriteMode.Raw), ImageService.ModeName(WriteMode.Files), ImageService.ModeName(WriteMode.WindowsToGo)];
+    private static string[] Modes => [T("Wie für das Image vorgeschlagen", "As suggested for the image"), ImageService.ModeName(WriteMode.Raw), ImageService.ModeName(WriteMode.Files), ImageService.ModeName(WriteMode.WindowsToGo)];
 
     private readonly TextBlock _title = new();
     private readonly TextBlock _subtitle = new();
     private readonly InfoBar _message = new();
     private readonly TabControl _tabs = new();
-    private readonly TextBox _name = FormFields.TextBox("z. B. Windows 11 ohne TPM-Prüfung");
-    private readonly TextBox _description = FormFields.TextBox("Wofür das Profil da ist");
-    private readonly TextBox _image = FormFields.TextBox("Pfad der Image-Datei auf diesem Computer");
-    private readonly Button _browse = PageLayout.Button("folder-open", "Wählen …");
-    private readonly TextBox _url = FormFields.TextBox("https://… (wo es das Image gibt)");
+    private readonly TextBox _name = FormFields.TextBox(T("z. B. Windows 11 ohne TPM-Prüfung", "e.g. Windows 11 without TPM check"));
+    private readonly TextBox _description = FormFields.TextBox(T("Wofür das Profil da ist", "What the profile is for"));
+    private readonly TextBox _image = FormFields.TextBox(T("Pfad der Image-Datei auf diesem Computer", "Path of the image file on this computer"));
+    private readonly Button _browse = PageLayout.Button("folder-open", T("Wählen …", "Choose …"));
+    private readonly TextBox _url = FormFields.TextBox(T("https://… (wo es das Image gibt)", "https://… (where the image is available)"));
     private readonly ComboBox _mode = new() { ItemsSource = Modes, MinWidth = 340 };
     private readonly ComboBox _scheme = new() { ItemsSource = new[] { Texts.SchemeName(PartitionScheme.Gpt), Texts.SchemeName(PartitionScheme.Mbr) }, MinWidth = 340 };
-    private readonly TextBox _label = FormFields.TextBox("Name des Laufwerks");
-    private readonly CheckBox _bios = FormFields.Check("Auch auf älteren PCs mit BIOS starten (nur Windows, MBR)");
-    private readonly CheckBox _verify = FormFields.Check("Nach dem Schreiben prüfen");
-    private readonly CheckBox _eject = FormFields.Check("Danach auswerfen");
+    private readonly TextBox _label = FormFields.TextBox(T("Name des Laufwerks", "Drive name"));
+    private readonly CheckBox _bios = FormFields.Check(T("Auch auf älteren PCs mit BIOS starten (nur Windows, MBR)", "Also start on older PCs with BIOS (Windows only, MBR)"));
+    private readonly CheckBox _verify = FormFields.Check(T("Nach dem Schreiben prüfen", "Verify after writing"));
+    private readonly CheckBox _eject = FormFields.Check(T("Danach auswerfen", "Eject when done"));
     private readonly WindowsOptionsEditor _windows = new();
     private readonly RaspberryPiEditor _pi = new();
     private readonly UnraidEditor _unraid = new();
     private readonly FilesEditor _files = new(forProfile: true);
-    private readonly Button _saveButton = PageLayout.Primary("save", "Speichern");
-    private readonly Button _useButton = PageLayout.Button("rocket", "Stick erstellen");
+    private readonly Button _saveButton = PageLayout.Primary("save", T("Speichern", "Save"));
+    private readonly Button _useButton = PageLayout.Button("rocket", T("Stick erstellen", "Create stick"));
     private readonly Button _deleteButton = PageLayout.Delete();
     private Profile? _profile;
 
     public ProfileForm()
     {
         this.Use(BackgroundProperty, "Mat.Surface");
-        AutomationProperties.SetName(_name, "Name des Profils");
-        AutomationProperties.SetName(_mode, "Schreibweise");
-        AutomationProperties.SetName(_scheme, "Partitionsschema");
+        AutomationProperties.SetName(_name, T("Name des Profils", "Profile name"));
+        AutomationProperties.SetName(_mode, T("Schreibweise", "Write mode"));
+        AutomationProperties.SetName(_scheme, T("Partitionsschema", "Partition scheme"));
         _browse.Click += async (_, _) => await BrowseAsync();
         var imageRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
         imageRow.Children.Add(_image);
@@ -57,23 +57,23 @@ public sealed class ProfileForm : UserControl
         imageRow.Children.Add(_browse);
 
         var general = FormFields.Column(
-            FormFields.Field("Name", _name, "ProfileName"),
-            FormFields.Field("Beschreibung", _description, "Description"),
-            FormFields.Field("Image", imageRow, "Image", "Der Pfad gilt nur auf diesem Computer; andere Geräte sehen den Dateinamen."),
-            FormFields.Field("Download-Adresse", _url, "ImageUrl", "Optional: wo es das Image gibt (für Geräte ohne die Datei)."),
-            FormFields.Field("Schreibweise", _mode, "Mode"),
-            FormFields.Field("Partitionsschema", _scheme, "Scheme", "Gilt für den ISO-Modus und Windows To Go."),
-            FormFields.Field("Name des Laufwerks", _label, "VolumeLabel"),
+            FormFields.Field(T("Name", "Name"), _name, "ProfileName"),
+            FormFields.Field(T("Beschreibung", "Description"), _description, "Description"),
+            FormFields.Field(T("Image", "Image"), imageRow, "Image", T("Der Pfad gilt nur auf diesem Computer; andere Geräte sehen den Dateinamen.", "The path applies only on this computer; other devices see the file name.")),
+            FormFields.Field(T("Download-Adresse", "Download address"), _url, "ImageUrl", T("Optional: wo es das Image gibt (für Geräte ohne die Datei).", "Optional: where the image is available (for devices without the file).")),
+            FormFields.Field(T("Schreibweise", "Write mode"), _mode, "Mode"),
+            FormFields.Field(T("Partitionsschema", "Partition scheme"), _scheme, "Scheme", T("Gilt für den ISO-Modus und Windows To Go.", "Applies to the ISO mode and Windows To Go.")),
+            FormFields.Field(T("Name des Laufwerks", "Drive name"), _label, "VolumeLabel"),
             _bios,
             _verify,
             _eject);
         _tabs.ItemsSource = new[]
         {
-            PageLayout.Tab("Allgemein", general),
+            PageLayout.Tab(T("Allgemein", "General"), general),
             PageLayout.Tab("Windows", _windows),
             PageLayout.Tab("Raspberry Pi", _pi),
             PageLayout.Tab("Unraid", _unraid),
-            PageLayout.Tab("Eigene Dateien", _files),
+            PageLayout.Tab(T("Eigene Dateien", "Custom files"), _files),
         };
 
         _saveButton.IsDefault = true;
@@ -81,14 +81,14 @@ public sealed class ProfileForm : UserControl
         {
             if (Save() is { } profile)
             {
-                Closed?.Invoke(this, new ProfileFormResult($"Das Profil „{profile.Name}“ ist gespeichert.", profile.Id));
+                Closed?.Invoke(this, new ProfileFormResult(F("Das Profil „{0}“ ist gespeichert.", "The profile “{0}” is saved.", profile.Name), profile.Id));
             }
         };
         _useButton.Click += (_, _) =>
         {
             if (Save() is { } profile && Ui.WindowOf(this) is MainWindow window)
             {
-                Closed?.Invoke(this, new ProfileFormResult($"Das Profil „{profile.Name}“ ist gespeichert.", profile.Id));
+                Closed?.Invoke(this, new ProfileFormResult(F("Das Profil „{0}“ ist gespeichert.", "The profile “{0}” is saved.", profile.Name), profile.Id));
                 window.ShowWrite(profile);
             }
         };
@@ -146,10 +146,11 @@ public sealed class ProfileForm : UserControl
         _pi.Load(input.RaspberryPi);
         _unraid.Load(input.Unraid);
         _files.Load(input.EmbeddedFiles.Concat(input.LocalFiles));
-        _title.Text = profile is null ? "Neues Profil" : profile.Name;
+        _title.Text = profile is null ? T("Neues Profil", "New profile") : profile.Name;
         _subtitle.Text = profile is null
-            ? "Ein Stick, wie du ihn immer machst – mit MatCloud auf allen Geräten. Passwörter und Pfade dieses Computers bleiben hier."
-            : profile.Description.Length > 0 ? profile.Description : $"Profil · {Texts.CloudState(profile.SyncState)}";
+            ? T("Ein Stick, wie du ihn immer machst – mit MatCloud auf allen Geräten. Passwörter und Pfade dieses Computers bleiben hier.",
+                "A stick the way you always make it – with MatCloud on all your devices. Passwords and paths of this computer stay here.")
+            : profile.Description.Length > 0 ? profile.Description : F("Profil · {0}", "Profile · {0}", Texts.CloudState(profile.SyncState));
         _deleteButton.IsVisible = profile is not null;
         _tabs.SelectedIndex = 0;
         Avalonia.Threading.Dispatcher.UIThread.Post(() => _name.Focus(), Avalonia.Threading.DispatcherPriority.Loaded);
@@ -204,9 +205,9 @@ public sealed class ProfileForm : UserControl
 
         var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Image für das Profil",
+            Title = T("Image für das Profil", "Image for the profile"),
             AllowMultiple = false,
-            FileTypeFilter = [new FilePickerFileType("Images (ISO, IMG, gepackt)") { Patterns = ImageService.Patterns.ToList() }],
+            FileTypeFilter = [new FilePickerFileType(T("Images (ISO, IMG, gepackt)", "Images (ISO, IMG, packed)")) { Patterns = ImageService.Patterns.ToList() }],
         });
         if (files.FirstOrDefault()?.TryGetLocalPath() is { } path)
         {
@@ -225,8 +226,10 @@ public sealed class ProfileForm : UserControl
             return;
         }
 
-        if (!await ConfirmDialog.AskAsync(Ui.WindowOf(this), "Profil löschen?",
-                $"Das Profil „{profile.Name}“ wird gelöscht – auf allen Geräten der Cloud. Das Image und deine Dateien bleiben.", "Löschen", isDestructive: true))
+        if (!await ConfirmDialog.AskAsync(Ui.WindowOf(this), T("Profil löschen?", "Delete profile?"),
+                F("Das Profil „{0}“ wird gelöscht – auf allen Geräten der Cloud. Das Image und deine Dateien bleiben.",
+                    "The profile “{0}” is deleted – on every device of the cloud. The image and your files stay.", profile.Name),
+                T("Löschen", "Delete"), isDestructive: true))
         {
             return;
         }
@@ -234,7 +237,7 @@ public sealed class ProfileForm : UserControl
         try
         {
             ProfileService.Delete(profile.Id);
-            Closed?.Invoke(this, new ProfileFormResult($"Das Profil „{profile.Name}“ ist gelöscht.", null));
+            Closed?.Invoke(this, new ProfileFormResult(F("Das Profil „{0}“ ist gelöscht.", "The profile “{0}” is deleted.", profile.Name), null));
         }
         catch (BusinessException exception)
         {

@@ -111,7 +111,7 @@ internal static partial class Customizer
 
         var description = system.Codename.Length > 0 ? $"{system.Id} {system.Codename}" : system.Id.Length > 0 ? system.Id : "unknown system";
         log($"Raspberry Pi setup written ({system.Style}, {description})");
-        return system.Style == PiSetupStyle.FirstRunScript ? "Einrichtung per firstrun.sh" : "Einrichtung per cloud-init";
+        return system.Style == PiSetupStyle.FirstRunScript ? T("Einrichtung per firstrun.sh", "Setup via firstrun.sh") : T("Einrichtung per cloud-init", "Setup via cloud-init");
     }
 
     private static PiSystem FindSystem(Stream disk, FatFileSystem fat)

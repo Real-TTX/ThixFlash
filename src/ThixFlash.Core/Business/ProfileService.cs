@@ -35,7 +35,7 @@ public static class ProfileService
 
     public static Profile Update(Guid id, ProfileInput input)
     {
-        var existing = FlashStore.Find<Profile>(id) ?? throw new BusinessException("Dieses Profil gibt es nicht mehr.");
+        var existing = FlashStore.Find<Profile>(id) ?? throw new BusinessException(T("Dieses Profil gibt es nicht mehr.", "This profile no longer exists."));
         var checkedInput = Validate(input, id);
         var profile = Apply(existing, checkedInput) with { UpdateDate = AppClock.Stamp() };
         FlashStore.Save(profile);
@@ -48,7 +48,7 @@ public static class ProfileService
     {
         if (FlashStore.Find<Profile>(id) is null)
         {
-            throw new BusinessException("Dieses Profil gibt es nicht mehr.");
+            throw new BusinessException(T("Dieses Profil gibt es nicht mehr.", "This profile no longer exists."));
         }
 
         FlashStore.Delete(EntityKind.Profile, id, AppClock.Stamp(), keepTombstone: true);
@@ -59,11 +59,11 @@ public static class ProfileService
     /// <summary>A copy under a new name ("… (Kopie)").</summary>
     public static Profile Duplicate(Guid id)
     {
-        var profile = Get(id) ?? throw new BusinessException("Dieses Profil gibt es nicht mehr.");
-        var name = $"{profile.Name} (Kopie)";
+        var profile = Get(id) ?? throw new BusinessException(T("Dieses Profil gibt es nicht mehr.", "This profile no longer exists."));
+        var name = F("{0} (Kopie)", "{0} (copy)", profile.Name);
         for (var number = 2; List().Any(other => string.Equals(other.Name, name, StringComparison.CurrentCultureIgnoreCase)); number++)
         {
-            name = $"{profile.Name} (Kopie {number})";
+            name = F("{0} (Kopie {1})", "{0} (copy {1})", profile.Name, number);
         }
 
         return Create(ToInput(profile) with { Name = name });
@@ -108,7 +108,7 @@ public static class ProfileService
 
         if (!File.Exists(sourcePath) && !Directory.Exists(sourcePath))
         {
-            throw new BusinessException($"„{sourcePath}“ gibt es nicht.", "Files");
+            throw new BusinessException(F("„{0}“ gibt es nicht.", "“{0}” does not exist.", sourcePath), "Files");
         }
 
         return new InjectedFile { TargetPath = target, SourcePath = Path.GetFullPath(sourcePath) };
@@ -132,33 +132,33 @@ public static class ProfileService
         var name = input.Name.Trim();
         if (name.Length == 0)
         {
-            throw new BusinessException("Bitte einen Namen für das Profil angeben.", "ProfileName");
+            throw new BusinessException(T("Bitte einen Namen für das Profil angeben.", "Please enter a name for the profile."), "ProfileName");
         }
 
         if (name.Length > MaxNameLength)
         {
-            throw new BusinessException($"Der Name ist zu lang (höchstens {MaxNameLength} Zeichen).", "ProfileName");
+            throw new BusinessException(F("Der Name ist zu lang (höchstens {0} Zeichen).", "The name is too long (at most {0} characters).", MaxNameLength), "ProfileName");
         }
 
         if (List().Any(other => other.Id != id && string.Equals(other.Name, name, StringComparison.CurrentCultureIgnoreCase)))
         {
-            throw new BusinessException($"Ein Profil „{name}“ gibt es schon.", "ProfileName");
+            throw new BusinessException(F("Ein Profil „{0}“ gibt es schon.", "A profile “{0}” already exists.", name), "ProfileName");
         }
 
         if (input.ImagePath.Trim().Length > 0 && !File.Exists(input.ImagePath))
         {
-            throw new BusinessException("Die Image-Datei gibt es nicht.", "Image");
+            throw new BusinessException(T("Die Image-Datei gibt es nicht.", "The image file does not exist."), "Image");
         }
 
         var url = input.ImageUrl.Trim();
         if (url.Length > 0 && !(Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http"))
         {
-            throw new BusinessException("Das ist keine Web-Adresse (https://…).", "ImageUrl");
+            throw new BusinessException(T("Das ist keine Web-Adresse (https://…).", "This is not a web address (https://…)."), "ImageUrl");
         }
 
         if (input.Mode is { } mode && !Enum.IsDefined(mode) || !Enum.IsDefined(input.Scheme))
         {
-            throw new BusinessException("Diese Auswahl gibt es nicht.", "Mode");
+            throw new BusinessException(T("Diese Auswahl gibt es nicht.", "This choice does not exist."), "Mode");
         }
 
         FlashService.CheckLocalAccount(input.Windows.LocalAccountName);
@@ -167,7 +167,7 @@ public static class ProfileService
         var embedded = input.EmbeddedFiles.Sum(file => file.ContentBase64.Length * 3L / 4);
         if (embedded > MaxEmbeddedTotal)
         {
-            throw new BusinessException($"Die im Profil gespeicherten Dateien sind zusammen zu groß (höchstens {MaxEmbeddedTotal / 1024} KB).", "Files");
+            throw new BusinessException(F("Die im Profil gespeicherten Dateien sind zusammen zu groß (höchstens {0} KB).", "The files saved in the profile are too large together (at most {0} KB).", MaxEmbeddedTotal / 1024), "Files");
         }
 
         FlashService.CheckFiles(input.LocalFiles);

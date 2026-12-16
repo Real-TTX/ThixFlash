@@ -53,7 +53,7 @@ public static class HistoryService
     /// <summary>Removes an entry; <paramref name="deleteFile"/> also deletes the file of a backup.</summary>
     public static void Delete(Guid id, bool deleteFile = false)
     {
-        var entry = Get(id) ?? throw new BusinessException("Diesen Eintrag gibt es nicht mehr.");
+        var entry = Get(id) ?? throw new BusinessException(T("Diesen Eintrag gibt es nicht mehr.", "This entry no longer exists."));
         if (deleteFile && entry.Kind == JobKind.Backup && File.Exists(entry.ImagePath))
         {
             try
@@ -62,7 +62,7 @@ public static class HistoryService
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                throw new BusinessException($"Die Datei ließ sich nicht löschen: {exception.Message}");
+                throw new BusinessException(F("Die Datei ließ sich nicht löschen: {0}", "The file could not be deleted: {0}", exception.Message));
             }
         }
 
@@ -75,7 +75,7 @@ public static class HistoryService
     {
         if (!File.Exists(path))
         {
-            throw new BusinessException("Die Datei gibt es nicht.", "File");
+            throw new BusinessException(T("Die Datei gibt es nicht.", "The file does not exist."), "File");
         }
 
         var info = ImageService.Inspect(path);
@@ -89,7 +89,7 @@ public static class HistoryService
             DriveSize = info.ContentSize ?? info.FileSize,
             ImagePath = Path.GetFullPath(path),
             Success = true,
-            Message = "Von Hand hinzugefügt.",
+            Message = T("Von Hand hinzugefügt.", "Added by hand."),
             Bytes = info.ContentSize ?? info.FileSize,
             BackupFormat = path.EndsWith(".gz", StringComparison.OrdinalIgnoreCase) ? BackupFormat.ImgGz
                 : path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ? BackupFormat.Zip : BackupFormat.Img,
@@ -102,8 +102,8 @@ public static class HistoryService
     /// <summary>The German name of a job ("Geschrieben", "Gesichert", "Formatiert").</summary>
     public static string KindName(JobKind kind) => kind switch
     {
-        JobKind.Backup => "Sicherung",
-        JobKind.Format => "Formatiert",
-        _ => "Geschrieben",
+        JobKind.Backup => T("Sicherung", "Backup"),
+        JobKind.Format => T("Formatiert", "Formatted"),
+        _ => T("Geschrieben", "Written"),
     };
 }

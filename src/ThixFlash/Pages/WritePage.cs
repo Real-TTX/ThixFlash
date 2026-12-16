@@ -29,11 +29,11 @@ public sealed class WritePage : UserControl, IFlashPage
     private readonly MatIcon _imageIcon = new() { Icon = "image", Size = 30, VerticalAlignment = VerticalAlignment.Top };
     private readonly TextBlock _imageTitle = new() { FontWeight = FontWeight.SemiBold, FontSize = MatTokens.Type.FsLg, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly TextBlock _imageDetails = new() { TextWrapping = TextWrapping.Wrap };
-    private readonly Button _chooseImage = PageLayout.Primary("folder-open", "Image wählen …");
-    private readonly Button _catalog = PageLayout.Button("download", "Images herunterladen …");
-    private readonly ComboBox _recent = new() { MinWidth = 200, PlaceholderText = "Zuletzt verwendet" };
+    private readonly Button _chooseImage = PageLayout.Primary("folder-open", T("Image wählen …", "Choose image …"));
+    private readonly Button _catalog = PageLayout.Button("download", T("Images herunterladen …", "Download images …"));
+    private readonly ComboBox _recent = new() { MinWidth = 200, PlaceholderText = T("Zuletzt verwendet", "Recently used") };
     private readonly ProgressBar _download = new() { Maximum = 1, Height = 6, IsVisible = false, Margin = new Thickness(0, 8, 0, 0) };
-    private readonly Button _cancelDownload = PageLayout.Button("x", "Download abbrechen");
+    private readonly Button _cancelDownload = PageLayout.Button("x", T("Download abbrechen", "Cancel download"));
     private readonly MatFormField _imageField;
 
     // the drive
@@ -57,19 +57,19 @@ public sealed class WritePage : UserControl, IFlashPage
     private readonly MatFormField _schemeField;
     private readonly ComboBox _edition = new() { MinWidth = 340 };
     private readonly MatFormField _editionField;
-    private readonly TextBox _label = FormFields.TextBox("Name des Laufwerks");
+    private readonly TextBox _label = FormFields.TextBox(T("Name des Laufwerks", "Drive name"));
     private readonly MatFormField _labelField;
-    private readonly CheckBox _bios = FormFields.Check("Auch auf älteren PCs mit BIOS starten (Bootsektor, nur unter Windows)");
-    private readonly CheckBox _verify = FormFields.Check("Nach dem Schreiben prüfen");
-    private readonly CheckBox _eject = FormFields.Check("Danach auswerfen");
+    private readonly CheckBox _bios = FormFields.Check(T("Auch auf älteren PCs mit BIOS starten (Bootsektor, nur unter Windows)", "Also start on older PCs with BIOS (boot sector, Windows only)"));
+    private readonly CheckBox _verify = FormFields.Check(T("Nach dem Schreiben prüfen", "Verify after writing"));
+    private readonly CheckBox _eject = FormFields.Check(T("Danach auswerfen", "Eject when done"));
     private readonly WindowsOptionsEditor _windows = new();
     private readonly RaspberryPiEditor _pi = new();
     private readonly UnraidEditor _unraid = new();
     private readonly FilesEditor _files = new(forProfile: false);
 
     private readonly JobPanel _job = new(JobKind.Write);
-    private readonly Button _write = PageLayout.Primary("rocket", "Schreiben");
-    private readonly Button _saveProfile = PageLayout.Button("save", "Als Profil speichern");
+    private readonly Button _write = PageLayout.Primary("rocket", T("Schreiben", "Write"));
+    private readonly Button _saveProfile = PageLayout.Button("save", T("Als Profil speichern", "Save as profile"));
     private readonly ActionBar _actions;
 
     private ImageInfo? _image;
@@ -85,13 +85,13 @@ public sealed class WritePage : UserControl, IFlashPage
     public WritePage()
     {
         this.Use(BackgroundProperty, "Mat.Surface");
-        AutomationProperties.SetName(_profile, "Profil");
-        AutomationProperties.SetName(_drive, "Laufwerk");
-        AutomationProperties.SetName(_mode, "Schreibweise");
-        AutomationProperties.SetName(_scheme, "Partitionsschema");
-        AutomationProperties.SetName(_edition, "Windows-Edition");
-        AutomationProperties.SetName(_label, "Name des Laufwerks");
-        AutomationProperties.SetName(_recent, "Zuletzt verwendete Images");
+        AutomationProperties.SetName(_profile, T("Profil", "Profile"));
+        AutomationProperties.SetName(_drive, T("Laufwerk", "Drive"));
+        AutomationProperties.SetName(_mode, T("Schreibweise", "Write mode"));
+        AutomationProperties.SetName(_scheme, T("Partitionsschema", "Partition scheme"));
+        AutomationProperties.SetName(_edition, T("Windows-Edition", "Windows edition"));
+        AutomationProperties.SetName(_label, T("Name des Laufwerks", "Drive name"));
+        AutomationProperties.SetName(_recent, T("Zuletzt verwendete Images", "Recently used images"));
         _imageIcon.Use(MatIcon.ForegroundProperty, "Mat.AccentText");
         _imageDetails.Themed("MatText.Muted");
         _driveHint.Themed("MatText.Muted");
@@ -150,18 +150,18 @@ public sealed class WritePage : UserControl, IFlashPage
             }
         };
         _scheme.SelectionChanged += (_, _) => UpdateOptions();
-        _modeField = FormFields.Field("Schreibweise", _mode, "Mode");
-        _schemeField = FormFields.Field("Partitionsschema", _scheme, "Scheme", "GPT startet auf jedem PC mit UEFI und jedem Intel-Mac; MBR auch auf alten BIOS-PCs.");
-        _editionField = FormFields.Field("Edition", _edition, "WindowsEdition");
-        _labelField = FormFields.Field("Name des Laufwerks", _label, "VolumeLabel", "Höchstens 11 Zeichen (FAT32).");
+        _modeField = FormFields.Field(T("Schreibweise", "Write mode"), _mode, "Mode");
+        _schemeField = FormFields.Field(T("Partitionsschema", "Partition scheme"), _scheme, "Scheme", T("GPT startet auf jedem PC mit UEFI und jedem Intel-Mac; MBR auch auf alten BIOS-PCs.", "GPT starts on every PC with UEFI and every Intel Mac; MBR also on old BIOS PCs."));
+        _editionField = FormFields.Field(T("Edition", "Edition"), _edition, "WindowsEdition");
+        _labelField = FormFields.Field(T("Name des Laufwerks", "Drive name"), _label, "VolumeLabel", T("Höchstens 11 Zeichen (FAT32).", "At most 11 characters (FAT32)."));
         var general = FormFields.Column(_modeField, _modeHint, _schemeField, _editionField, _labelField, _bios, _verify, _eject);
-        _generalTab = PageLayout.Tab("Allgemein", general, scroll: false);
+        _generalTab = PageLayout.Tab(T("Allgemein", "General"), general, scroll: false);
         _windowsTab = PageLayout.Tab("Windows", _windows, scroll: false);
         _piTab = PageLayout.Tab("Raspberry Pi", _pi, scroll: false);
         _unraidTab = PageLayout.Tab("Unraid", _unraid, scroll: false);
-        _filesTab = PageLayout.Tab("Eigene Dateien", _files, scroll: false);
+        _filesTab = PageLayout.Tab(T("Eigene Dateien", "Custom files"), _files, scroll: false);
         _tabs.ItemsSource = new[] { _generalTab, _windowsTab, _piTab, _unraidTab, _filesTab };
-        _optionsCard = Card("3", "Optionen", _tabs);
+        _optionsCard = Card("3", T("Optionen", "Options"), _tabs);
         _optionsCard.IsVisible = false;
 
         // ---- actions
@@ -185,17 +185,18 @@ public sealed class WritePage : UserControl, IFlashPage
             Spacing = 4,
             Children =
             {
-                new TextBlock { Text = "Stick erstellen" }.Themed("MatText.PageTitle"),
+                new TextBlock { Text = T("Stick erstellen", "Create stick") }.Themed("MatText.PageTitle"),
                 new TextBlock
                 {
-                    Text = "Ein Image auf einen USB-Stick, eine SD-Karte oder ein externes Laufwerk: Windows- und Linux-Installer, Raspberry Pi, jedes .img – auch gepackt.",
+                    Text = T("Ein Image auf einen USB-Stick, eine SD-Karte oder ein externes Laufwerk: Windows- und Linux-Installer, Raspberry Pi, jedes .img – auch gepackt.",
+                        "An image onto a USB stick, an SD card or an external drive: Windows and Linux installers, Raspberry Pi, any .img – packed too."),
                     TextWrapping = TextWrapping.Wrap,
                     MaxWidth = 640,
                     HorizontalAlignment = HorizontalAlignment.Left,
                 }.Themed("MatText.Muted"),
             },
         });
-        var profileBox = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Top, Children = { new TextBlock { Text = "Profil" }.Themed("MatText.FieldLabel"), _profile } };
+        var profileBox = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Top, Children = { new TextBlock { Text = T("Profil", "Profile") }.Themed("MatText.FieldLabel"), _profile } };
         Grid.SetColumn(profileBox, 1);
         titleRow.Children.Add(profileBox);
 
@@ -209,8 +210,8 @@ public sealed class WritePage : UserControl, IFlashPage
             {
                 titleRow,
                 _message,
-                Card("1", "Image", new StackPanel { Children = { _imageField, recentRow } }),
-                Card("2", "Laufwerk", new StackPanel { Spacing = 8, Children = { _driveField, _driveHint, _driveWarning } }),
+                Card("1", T("Image", "Image"), new StackPanel { Children = { _imageField, recentRow } }),
+                Card("2", T("Laufwerk", "Drive"), new StackPanel { Spacing = 8, Children = { _driveField, _driveHint, _driveWarning } }),
                 _optionsCard,
                 _job,
                 _result,
@@ -335,7 +336,7 @@ public sealed class WritePage : UserControl, IFlashPage
         _result.Hide();
         FormErrors.ShowError(this, null, "");
         _imageTitle.Text = Path.GetFileName(path);
-        _imageDetails.Text = "Wird untersucht …";
+        _imageDetails.Text = T("Wird untersucht …", "Inspecting …");
         try
         {
             var image = await ImageService.InspectAsync(path);
@@ -392,8 +393,10 @@ public sealed class WritePage : UserControl, IFlashPage
         else if (profile.ImageName.Length > 0)
         {
             _message.Show(profile.ImageUrl.Length > 0
-                ? $"Das Image „{profile.ImageName}“ des Profils ist auf diesem Computer nicht da – lade es unter {profile.ImageUrl} herunter und wähle es."
-                : $"Das Image „{profile.ImageName}“ des Profils ist auf diesem Computer nicht da – bitte wählen.", InfoSeverity.Warning);
+                ? F("Das Image „{0}“ des Profils ist auf diesem Computer nicht da – lade es unter {1} herunter und wähle es.",
+                    "The profile’s image “{0}” is not on this computer – download it from {1} and choose it.", profile.ImageName, profile.ImageUrl)
+                : F("Das Image „{0}“ des Profils ist auf diesem Computer nicht da – bitte wählen.",
+                    "The profile’s image “{0}” is not on this computer – please choose it.", profile.ImageName), InfoSeverity.Warning);
         }
 
         if (profile.Mode is { } mode && _image is not null && _image.Modes.Contains(mode))
@@ -442,9 +445,10 @@ public sealed class WritePage : UserControl, IFlashPage
         }
 
         var drive = _drive.SelectedItem as TargetDrive;
-        if (!confirmed && !await ConfirmDialog.AskAsync(Ui.WindowOf(this), "Laufwerk überschreiben?",
-                $"Alles auf „{drive?.Name}“ ({Ui.FormatSize(job.DriveSize)}{(drive?.MountPoints is { Length: > 0 } points ? ", " + points : "")}) wird gelöscht und durch „{Path.GetFileName(job.ImagePath)}“ ersetzt.",
-                "Löschen und schreiben", isDestructive: true))
+        if (!confirmed && !await ConfirmDialog.AskAsync(Ui.WindowOf(this), T("Laufwerk überschreiben?", "Overwrite drive?"),
+                F("Alles auf „{0}“ ({1}) wird gelöscht und durch „{2}“ ersetzt.", "Everything on “{0}” ({1}) is deleted and replaced by “{2}”.",
+                    drive?.Name, Ui.FormatSize(job.DriveSize) + (drive?.MountPoints is { Length: > 0 } points ? ", " + points : ""), Path.GetFileName(job.ImagePath)),
+                T("Löschen und schreiben", "Delete and write"), isDestructive: true))
         {
             return;
         }
@@ -470,12 +474,12 @@ public sealed class WritePage : UserControl, IFlashPage
 
         var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Image wählen",
+            Title = T("Image wählen", "Choose image"),
             AllowMultiple = false,
             FileTypeFilter =
             [
-                new FilePickerFileType("Images (ISO, IMG, gepackt)") { Patterns = ImageService.Patterns.ToList() },
-                new FilePickerFileType("Alle Dateien") { Patterns = ["*"] },
+                new FilePickerFileType(T("Images (ISO, IMG, gepackt)", "Images (ISO, IMG, packed)")) { Patterns = ImageService.Patterns.ToList() },
+                new FilePickerFileType(T("Alle Dateien", "All files")) { Patterns = ["*"] },
             ],
         });
         if (files.FirstOrDefault()?.TryGetLocalPath() is { } path)
@@ -518,13 +522,15 @@ public sealed class WritePage : UserControl, IFlashPage
         _download.IsVisible = _cancelDownload.IsVisible = true;
         _chooseImage.IsEnabled = _catalog.IsEnabled = false;
         _imageTitle.Text = entry.Name;
-        _imageDetails.Text = "Wird heruntergeladen …";
+        _imageDetails.Text = T("Wird heruntergeladen …", "Downloading …");
         try
         {
             var path = await CatalogService.DownloadAsync(entry, new Progress<(long Done, long Total)>(step =>
             {
                 _download.Value = step.Total > 0 ? (double)step.Done / step.Total : 0;
-                _imageDetails.Text = step.Total > 0 ? $"Wird heruntergeladen … {Ui.FormatSize(step.Done)} von {Ui.FormatSize(step.Total)}" : "Wird heruntergeladen …";
+                _imageDetails.Text = step.Total > 0
+                    ? F("Wird heruntergeladen … {0} von {1}", "Downloading … {0} of {1}", Ui.FormatSize(step.Done), Ui.FormatSize(step.Total))
+                    : T("Wird heruntergeladen …", "Downloading …");
             }), downloading.Token);
             await SetImageAsync(path, entry.ImageSha256);
             if (entry.SupportsSetup && _image?.HasFatPartition == true)
@@ -563,10 +569,11 @@ public sealed class WritePage : UserControl, IFlashPage
         _download.IsIndeterminate = true;
         _download.IsVisible = _cancelDownload.IsVisible = true;
         _catalog.IsEnabled = false;
-        ((IconLabel)_cancelDownload.Content!).Text = "Nicht mehr warten";
+        ((IconLabel)_cancelDownload.Content!).Text = T("Nicht mehr warten", "Stop waiting");
         _imageIcon.Icon = "external";
         _imageTitle.Text = entry.Name;
-        _imageDetails.Text = $"Die Seite von Microsoft ist im Browser offen: Sprache wählen und das ISO herunterladen. ThixFlash nimmt es, sobald es fertig im Ordner „{folder}“ liegt – oder wähle es selbst mit „Image wählen …“.";
+        _imageDetails.Text = F("Die Seite von Microsoft ist im Browser offen: Sprache wählen und das ISO herunterladen. ThixFlash nimmt es, sobald es fertig im Ordner „{0}“ liegt – oder wähle es selbst mit „Image wählen …“.",
+            "Microsoft’s page is open in the browser: choose a language and download the ISO. ThixFlash takes it as soon as it is finished in the folder “{0}” – or choose it yourself with “Choose image …”.", folder);
         UpdateActions();
         Ui.OpenExternal(entry.PageUrl);
         string? path = null;
@@ -592,7 +599,7 @@ public sealed class WritePage : UserControl, IFlashPage
             waiting.Dispose();
             _download.IsIndeterminate = false;
             _download.IsVisible = _cancelDownload.IsVisible = false;
-            ((IconLabel)_cancelDownload.Content!).Text = "Download abbrechen";
+            ((IconLabel)_cancelDownload.Content!).Text = T("Download abbrechen", "Cancel download");
             _catalog.IsEnabled = true;
             UpdateActions();
         }
@@ -608,8 +615,9 @@ public sealed class WritePage : UserControl, IFlashPage
         if (_image is not { } image)
         {
             _imageIcon.Icon = "image";
-            _imageTitle.Text = "Kein Image gewählt";
-            _imageDetails.Text = "Wähle ein Image oder ziehe es hierher: ISO, IMG, RAW – auch gepackt als .xz, .gz, .zip, .bz2, .zst.";
+            _imageTitle.Text = T("Kein Image gewählt", "No image chosen");
+            _imageDetails.Text = T("Wähle ein Image oder ziehe es hierher: ISO, IMG, RAW – auch gepackt als .xz, .gz, .zip, .bz2, .zst.",
+                "Choose an image or drag it here: ISO, IMG, RAW – also packed as .xz, .gz, .zip, .bz2, .zst.");
             _optionsCard.IsVisible = false;
             UpdateActions();
             return;
@@ -621,27 +629,29 @@ public sealed class WritePage : UserControl, IFlashPage
         parts.Add(image.Kind switch
         {
             ImageKind.Iso => image.IsHybrid ? "ISO (hybrid)" : "ISO",
-            ImageKind.Archive => "Dateien im ZIP",
-            _ => "Disk-Image",
+            ImageKind.Archive => T("Dateien im ZIP", "Files in a ZIP"),
+            _ => T("Disk-Image", "Disk image"),
         });
         if (image.Compression != ImageCompression.None)
         {
-            parts.Add(image.Kind == ImageKind.Archive ? Ui.FormatSize(image.FileSize) + " gepackt" : $"gepackt ({Texts.CompressionName(image.Compression)}, {Ui.FormatSize(image.FileSize)})");
+            parts.Add(image.Kind == ImageKind.Archive
+                ? Ui.FormatSize(image.FileSize) + T(" gepackt", " packed")
+                : F("gepackt ({0}, {1})", "packed ({0}, {1})", Texts.CompressionName(image.Compression), Ui.FormatSize(image.FileSize)));
         }
 
-        parts.Add(image.ContentSize is { } size ? Ui.FormatSize(size) : "Größe erst beim Entpacken bekannt");
+        parts.Add(image.ContentSize is { } size ? Ui.FormatSize(size) : T("Größe erst beim Entpacken bekannt", "Size known only when unpacking"));
         if (image.Kind == ImageKind.Archive)
         {
             parts.Add("UEFI");
         }
         else if (image.Kind == ImageKind.Iso)
         {
-            parts.Add(image.HasEfiBoot && image.HasBiosBoot ? "UEFI + BIOS" : image.HasEfiBoot ? "UEFI" : image.HasBiosBoot ? "BIOS" : "nicht startfähig?");
+            parts.Add(image.HasEfiBoot && image.HasBiosBoot ? "UEFI + BIOS" : image.HasEfiBoot ? "UEFI" : image.HasBiosBoot ? "BIOS" : T("nicht startfähig?", "not bootable?"));
         }
 
         if (image.Editions.Count > 0)
         {
-            parts.Add(Texts.Count(image.Editions.Count, "Edition", "Editionen"));
+            parts.Add(Texts.Count(image.Editions.Count, T("Edition", "edition"), T("Editionen", "editions")));
         }
 
         _imageDetails.Text = string.Join(" · ", parts);
@@ -716,7 +726,7 @@ public sealed class WritePage : UserControl, IFlashPage
             _pendingDrive = null;
         }
 
-        _drive.PlaceholderText = drives.Count == 0 ? "Kein Laufwerk gefunden" : "Laufwerk wählen";
+        _drive.PlaceholderText = drives.Count == 0 ? T("Kein Laufwerk gefunden", "No drive found") : T("Laufwerk wählen", "Choose a drive");
         _driveHint.Text = drives.Count == 0 ? Texts.DriveHint(DriveService.HiddenExternalDisks) : "";
         _driveHint.IsVisible = drives.Count == 0;
         UpdateDriveWarning();
@@ -733,7 +743,9 @@ public sealed class WritePage : UserControl, IFlashPage
 
         _driveWarning.IsVisible = true;
         _driveWarning.Text = AccessGuard.WhyNotWritable(drive)
-                             ?? $"Alles auf diesem Laufwerk wird gelöscht{(drive.Labels.Length > 0 ? $" (jetzt: {drive.Labels})" : "")}.";
+                             ?? (drive.Labels.Length > 0
+                                 ? F("Alles auf diesem Laufwerk wird gelöscht (jetzt: {0}).", "Everything on this drive is deleted (now: {0}).", drive.Labels)
+                                 : T("Alles auf diesem Laufwerk wird gelöscht.", "Everything on this drive is deleted."));
     }
 
     private static Control DriveRow(TargetDrive drive)
@@ -812,7 +824,7 @@ public sealed class WritePage : UserControl, IFlashPage
     private void SaveAsProfile()
     {
         var request = ReadRequest();
-        var name = _image is { } image ? (image.Title.Length > 0 ? image.Title : image.FileName) : "Neues Profil";
+        var name = _image is { } image ? (image.Title.Length > 0 ? image.Title : image.FileName) : T("Neues Profil", "New profile");
         var input = new ProfileInput
         {
             Name = name,
@@ -839,7 +851,7 @@ public sealed class WritePage : UserControl, IFlashPage
     {
         var result = outcome.Result;
         var text = result.Message + (result.Sha256.Length > 0 ? $"\nSHA-256: {result.Sha256}" : "");
-        _result.Show(result.Success ? $"Fertig: {text}" : result.Cancelled ? text : $"Fehlgeschlagen: {text}",
+        _result.Show(result.Success ? F("Fertig: {0}", "Done: {0}", text) : result.Cancelled ? text : F("Fehlgeschlagen: {0}", "Failed: {0}", text),
             result.Success ? InfoSeverity.Success : result.Cancelled ? InfoSeverity.Warning : InfoSeverity.Error);
         UpdateActions();
     }
@@ -868,7 +880,7 @@ public sealed class WritePage : UserControl, IFlashPage
     /// <summary>An entry of the profile choice ("Kein Profil" or a profile).</summary>
     public sealed record ProfileChoice(Profile? Profile)
     {
-        public override string ToString() => Profile?.Name ?? "Kein Profil";
+        public override string ToString() => Profile?.Name ?? T("Kein Profil", "No profile");
     }
 
     /// <summary>An entry of the edition choice.</summary>

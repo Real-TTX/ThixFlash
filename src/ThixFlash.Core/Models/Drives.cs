@@ -68,9 +68,9 @@ public sealed record TargetDrive
     /// <summary>"SanDisk Ultra" or "USB-Laufwerk" when the model is unknown.</summary>
     public string Name => Model.Trim().Length > 0 ? Model.Trim() : Bus switch
     {
-        DriveBus.SdCard => "SD-Karte",
-        DriveBus.Usb => IsRemovable ? "USB-Stick" : "USB-Festplatte",
-        _ => "Laufwerk",
+        DriveBus.SdCard => T("SD-Karte", "SD card"),
+        DriveBus.Usb => IsRemovable ? T("USB-Stick", "USB stick") : T("USB-Festplatte", "USB disk"),
+        _ => T("Laufwerk", "Drive"),
     };
 
     /// <summary>"E:, F:" or "/Volumes/BOOT" – what the person knows the drive by.</summary>

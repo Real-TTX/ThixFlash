@@ -192,7 +192,9 @@ internal static class Elevation
         var pipeName = OperatingSystem.IsWindows() ? $"thixflash-{Guid.NewGuid():N}" : Path.Combine("/tmp", $"thixflash-{Guid.NewGuid():N}");
         var options = PipeOptions.Asynchronous | (OperatingSystem.IsWindows() ? PipeOptions.CurrentUserOnly : PipeOptions.None);
         await using var server = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, options);
-        progress.Report(new JobProgress(JobPhase.Preparing, 0, 0, 0, OperatingSystem.IsMacOS() ? "Bitte das Passwort eingeben …" : "Bitte die Rückfrage von Windows bestätigen …"));
+        progress.Report(new JobProgress(JobPhase.Preparing, 0, 0, 0, OperatingSystem.IsMacOS()
+            ? T("Bitte das Passwort eingeben …", "Please enter your password …")
+            : T("Bitte die Rückfrage von Windows bestätigen …", "Please confirm the Windows prompt …")));
         Process? worker;
         try
         {
@@ -200,7 +202,7 @@ internal static class Elevation
         }
         catch (System.ComponentModel.Win32Exception exception) when (exception.NativeErrorCode == 1223)
         {
-            return new JobResult { Cancelled = true, Message = "Abgebrochen: ohne Administratorrechte kann ThixFlash das Laufwerk nicht beschreiben." };
+            return new JobResult { Cancelled = true, Message = CanceledWithoutRights };
         }
 
         using var waitForConnection = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -213,7 +215,7 @@ internal static class Elevation
             return new JobResult
             {
                 Cancelled = true,
-                Message = cancellationToken.IsCancellationRequested ? "Abgebrochen." : "Abgebrochen: ohne Administratorrechte kann ThixFlash das Laufwerk nicht beschreiben.",
+                Message = cancellationToken.IsCancellationRequested ? T("Abgebrochen.", "Canceled.") : CanceledWithoutRights,
             };
         }
 
@@ -222,7 +224,7 @@ internal static class Elevation
         var hello = await reader.ReadLineAsync(cancellationToken);
         if (hello is null)
         {
-            return JobResult.Failed("Der Hilfsprozess mit Administratorrechten hat sich nicht gemeldet.");
+            return JobResult.Failed(T("Der Hilfsprozess mit Administratorrechten hat sich nicht gemeldet.", "The elevated helper did not respond."));
         }
 
         var uiCulture = (CultureInfo.DefaultThreadCurrentUICulture ?? CultureInfo.CurrentUICulture).Name;
@@ -255,8 +257,12 @@ internal static class Elevation
             }
         }
 
-        return JobResult.Failed("Der Hilfsprozess mit Administratorrechten wurde beendet, bevor der Auftrag fertig war.");
+        return JobResult.Failed(T("Der Hilfsprozess mit Administratorrechten wurde beendet, bevor der Auftrag fertig war.", "The elevated helper ended before the job was done."));
     }
+
+    /// <summary>The person did not give the administrator rights (UAC declined, password dialog closed or timed out).</summary>
+    private static string CanceledWithoutRights =>
+        T("Abgebrochen: ohne Administratorrechte kann ThixFlash das Laufwerk nicht beschreiben.", "Canceled: without administrator rights ThixFlash cannot write to the drive.");
 
     private static Process? StartWorker(string pipeName)
     {
@@ -272,7 +278,8 @@ internal static class Elevation
         }
 
         var command = $"{ShellQuote(program)} {WorkerHost.Argument} {ShellQuote(pipeName)} >/dev/null 2>&1";
-        var script = $"do shell script \"{AppleScriptEscape(command)}\" with prompt \"ThixFlash möchte ein Laufwerk beschreiben oder lesen.\" with administrator privileges";
+        var prompt = T("ThixFlash möchte ein Laufwerk beschreiben oder lesen.", "ThixFlash wants to write to or read a drive.");
+        var script = $"do shell script \"{AppleScriptEscape(command)}\" with prompt \"{AppleScriptEscape(prompt)}\" with administrator privileges";
         var macStart = new ProcessStartInfo("/usr/bin/osascript") { UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true };
         macStart.ArgumentList.Add("-e");
         macStart.ArgumentList.Add(script);

@@ -92,35 +92,36 @@ public static partial class FlashService
         var image = ImageService.Inspect(request.ImagePath);
         if (!image.Modes.Contains(request.Mode))
         {
-            throw new BusinessException("So lässt sich dieses Image nicht schreiben.", "Mode");
+            throw new BusinessException(T("So lässt sich dieses Image nicht schreiben.", "This image cannot be written this way."), "Mode");
         }
 
         if (!Enum.IsDefined(request.Scheme))
         {
-            throw new BusinessException("Dieses Partitionsschema gibt es nicht.", "Scheme");
+            throw new BusinessException(T("Dieses Partitionsschema gibt es nicht.", "This partition scheme does not exist."), "Scheme");
         }
 
         var required = request.Mode == WriteMode.Raw || image.Kind is ImageKind.Iso or ImageKind.Archive ? image.RequiredSize : 0;
         if (required > drive.Size)
         {
-            throw new BusinessException($"Das Laufwerk ist zu klein: das Image braucht {FlashEngine.Bytes(required)}, „{drive.Name}“ hat {FlashEngine.Bytes(drive.Size)}.", "Drive");
+            throw new BusinessException(F("Das Laufwerk ist zu klein: das Image braucht {0}, „{1}“ hat {2}.", "The drive is too small: the image needs {0}, “{1}” has {2}.",
+                FlashEngine.Bytes(required), drive.Name, FlashEngine.Bytes(drive.Size)), "Drive");
         }
 
         if (request.Mode == WriteMode.WindowsToGo)
         {
             if (!ImageService.CanWindowsToGo)
             {
-                throw new BusinessException("Windows To Go gibt es nur unter Windows.", "Mode");
+                throw new BusinessException(T("Windows To Go gibt es nur unter Windows.", "Windows To Go is only available on Windows."), "Mode");
             }
 
             if (drive.Size < WindowsToGoMinimumSize)
             {
-                throw new BusinessException("Für Windows To Go braucht das Laufwerk mindestens 32 GB.", "Drive");
+                throw new BusinessException(T("Für Windows To Go braucht das Laufwerk mindestens 32 GB.", "For Windows To Go the drive needs at least 32 GB."), "Drive");
             }
 
             if (image.Editions.Count > 0 && image.Editions.All(edition => edition.Index != request.WindowsEdition))
             {
-                throw new BusinessException("Diese Edition gibt es im Image nicht.", "WindowsEdition");
+                throw new BusinessException(T("Diese Edition gibt es im Image nicht.", "This edition is not in the image."), "WindowsEdition");
             }
         }
 
@@ -129,7 +130,7 @@ public static partial class FlashService
         {
             if (!image.IsWindows || request.Mode == WriteMode.Raw)
             {
-                throw new BusinessException("Windows-Optionen gibt es nur für ein Windows-Image im ISO-Modus.", "Windows");
+                throw new BusinessException(T("Windows-Optionen gibt es nur für ein Windows-Image im ISO-Modus.", "Windows options are only available for a Windows image in ISO mode."), "Windows");
             }
 
             CheckLocalAccount(windows.LocalAccountName);
@@ -141,7 +142,8 @@ public static partial class FlashService
         {
             if (request.Mode != WriteMode.Raw || !image.HasFatPartition)
             {
-                throw new BusinessException("Die Raspberry-Pi-Einrichtung braucht ein Image mit Boot-Partition (z. B. Raspberry Pi OS).", "RaspberryPi");
+                throw new BusinessException(T("Die Raspberry-Pi-Einrichtung braucht ein Image mit Boot-Partition (z. B. Raspberry Pi OS).",
+                    "The Raspberry Pi setup needs an image with a boot partition (e.g. Raspberry Pi OS)."), "RaspberryPi");
             }
 
             pi = PrepareRaspberryPi(request.RaspberryPi);
@@ -149,19 +151,20 @@ public static partial class FlashService
 
         if (!request.Unraid.IsEmpty && !image.IsUnraid)
         {
-            throw new BusinessException("Servername und Netzwerk gibt es nur für Unraid.", "Unraid");
+            throw new BusinessException(T("Servername und Netzwerk gibt es nur für Unraid.", "Server name and network are only available for Unraid."), "Unraid");
         }
 
         var unraid = image.IsUnraid ? CheckUnraid(request.Unraid) : null;
         var files = CheckFiles(request.Files);
         if (files.Count > 0 && request.Mode == WriteMode.Raw && !image.HasFatPartition)
         {
-            throw new BusinessException("Eigene Dateien brauchen eine FAT-Partition: bei diesem Image nur im ISO-Modus.", "Files");
+            throw new BusinessException(T("Eigene Dateien brauchen eine FAT-Partition: bei diesem Image nur im ISO-Modus.",
+                "Custom files need a FAT partition: with this image only in ISO mode."), "Files");
         }
 
         if (files.Count > 0 && request.Mode == WriteMode.WindowsToGo)
         {
-            throw new BusinessException("Bei Windows To Go kommen keine eigenen Dateien mit.", "Files");
+            throw new BusinessException(T("Bei Windows To Go kommen keine eigenen Dateien mit.", "Windows To Go does not take custom files along."), "Files");
         }
 
         return new FlashJob
@@ -197,23 +200,23 @@ public static partial class FlashService
         AccessGuard.EnsureReadable(drive);
         if (string.IsNullOrWhiteSpace(request.FilePath) || !Path.IsPathFullyQualified(request.FilePath))
         {
-            throw new BusinessException("Bitte angeben, wohin die Sicherung soll.", "File");
+            throw new BusinessException(T("Bitte angeben, wohin die Sicherung soll.", "Please enter where the backup should go."), "File");
         }
 
         if (drive.IsFile && string.Equals(Path.GetFullPath(drive.Id), Path.GetFullPath(request.FilePath), StringComparison.OrdinalIgnoreCase))
         {
-            throw new BusinessException("Die Sicherung kann nicht das Laufwerk selbst sein.", "File");
+            throw new BusinessException(T("Die Sicherung kann nicht das Laufwerk selbst sein.", "The backup cannot be the drive itself."), "File");
         }
 
         var folder = Path.GetDirectoryName(request.FilePath)!;
         if (!Directory.Exists(folder))
         {
-            throw new BusinessException("Den Ordner gibt es nicht.", "File");
+            throw new BusinessException(T("Den Ordner gibt es nicht.", "The folder does not exist."), "File");
         }
 
         if (!Enum.IsDefined(request.Format))
         {
-            throw new BusinessException("Dieses Format gibt es nicht.", "Format");
+            throw new BusinessException(T("Dieses Format gibt es nicht.", "This format does not exist."), "Format");
         }
 
         var root = Path.GetPathRoot(Path.GetFullPath(folder));
@@ -224,7 +227,7 @@ public static partial class FlashService
                 var free = new DriveInfo(root).AvailableFreeSpace;
                 if (free < drive.Size / 8 && free < 2L * 1024 * 1024 * 1024)
                 {
-                    throw new BusinessException($"Auf dem Ziel ist zu wenig Platz frei ({FlashEngine.Bytes(free)}).", "File");
+                    throw new BusinessException(F("Auf dem Ziel ist zu wenig Platz frei ({0}).", "There is not enough free space on the target ({0}).", FlashEngine.Bytes(free)), "File");
                 }
             }
             catch (Exception exception) when (exception is IOException or ArgumentException or UnauthorizedAccessException)
@@ -255,17 +258,17 @@ public static partial class FlashService
         AccessGuard.EnsureWritable(drive);
         if (!Enum.IsDefined(request.FileSystem) || !Enum.IsDefined(request.Scheme))
         {
-            throw new BusinessException("Diese Auswahl gibt es nicht.", "FileSystem");
+            throw new BusinessException(T("Diese Auswahl gibt es nicht.", "This choice does not exist."), "FileSystem");
         }
 
         if (request.FileSystem == FormatFileSystem.Ntfs && !OperatingSystem.IsWindows())
         {
-            throw new BusinessException("NTFS legt nur Windows an – wähle exFAT oder FAT32.", "FileSystem");
+            throw new BusinessException(T("NTFS legt nur Windows an – wähle exFAT oder FAT32.", "Only Windows creates NTFS – choose exFAT or FAT32."), "FileSystem");
         }
 
         if (request.Label.Trim().Length > 11 && request.FileSystem == FormatFileSystem.Fat32)
         {
-            throw new BusinessException("Ein FAT32-Name hat höchstens 11 Zeichen.", "Label");
+            throw new BusinessException(T("Ein FAT32-Name hat höchstens 11 Zeichen.", "A FAT32 label has at most 11 characters."), "Label");
         }
 
         return new FlashJob
@@ -291,7 +294,7 @@ public static partial class FlashService
         {
             if (Current is not null)
             {
-                throw new BusinessException("Es läuft schon ein Auftrag – bitte warten, bis er fertig ist.");
+                throw new BusinessException(T("Es läuft schon ein Auftrag – bitte warten, bis er fertig ist.", "A job is already running – please wait until it is done."));
             }
 
             Current = job;
@@ -361,10 +364,10 @@ public static partial class FlashService
     {
         if (string.IsNullOrWhiteSpace(id))
         {
-            throw new BusinessException("Bitte ein Laufwerk wählen.", "Drive");
+            throw new BusinessException(T("Bitte ein Laufwerk wählen.", "Please choose a drive."), "Drive");
         }
 
-        return DriveService.Find(id) ?? throw new BusinessException("Das Laufwerk ist nicht mehr da – wurde es abgezogen?", "Drive");
+        return DriveService.Find(id) ?? throw new BusinessException(T("Das Laufwerk ist nicht mehr da – wurde es abgezogen?", "The drive is no longer there – was it unplugged?"), "Drive");
     }
 
     internal static void CheckLocalAccount(string name)
@@ -377,13 +380,14 @@ public static partial class FlashService
 
         if (name.Length > MaxLocalAccountName || name.IndexOfAny(['"', '/', '\\', '[', ']', ':', ';', '|', '=', ',', '+', '*', '?', '<', '>', '@']) >= 0 || name.EndsWith('.'))
         {
-            throw new BusinessException($"Ein Windows-Kontoname hat höchstens {MaxLocalAccountName} Zeichen und keines von \" / \\ [ ] : ; | = , + * ? < > @.", "LocalAccountName");
+            throw new BusinessException(F("Ein Windows-Kontoname hat höchstens {0} Zeichen und keines von \" / \\ [ ] : ; | = , + * ? < > @.",
+                "A Windows account name has at most {0} characters and none of \" / \\ [ ] : ; | = , + * ? < > @.", MaxLocalAccountName), "LocalAccountName");
         }
 
         if (name.Equals("Administrator", StringComparison.OrdinalIgnoreCase) || name.Equals("Gast", StringComparison.OrdinalIgnoreCase)
             || name.Equals("Guest", StringComparison.OrdinalIgnoreCase))
         {
-            throw new BusinessException("Diesen Namen hat Windows schon vergeben.", "LocalAccountName");
+            throw new BusinessException(T("Diesen Namen hat Windows schon vergeben.", "Windows already uses this name."), "LocalAccountName");
         }
     }
 
@@ -401,7 +405,8 @@ public static partial class FlashService
         var name = options.ServerName.Trim();
         if (name.Length > 0 && !UnraidSetup.IsServerName(name))
         {
-            throw new BusinessException("Ein Servername hat höchstens 15 Zeichen: Buchstaben, Ziffern, „-“ und „.“ (nicht am Anfang oder Ende).", "ServerName");
+            throw new BusinessException(T("Ein Servername hat höchstens 15 Zeichen: Buchstaben, Ziffern, „-“ und „.“ (nicht am Anfang oder Ende).",
+                "A server name has at most 15 characters: letters, digits, “-” and “.” (not at the start or end)."), "ServerName");
         }
 
         if (!options.UseStaticAddress)
@@ -415,27 +420,27 @@ public static partial class FlashService
         var dns = options.DnsServer.Trim();
         if (!UnraidSetup.IsIpv4(address))
         {
-            throw new BusinessException("Bitte eine IP-Adresse wie 192.168.1.10 angeben.", "IpAddress");
+            throw new BusinessException(T("Bitte eine IP-Adresse wie 192.168.1.10 angeben.", "Please enter an IP address like 192.168.1.10."), "IpAddress");
         }
 
         if (!UnraidSetup.IsNetmask(netmask))
         {
-            throw new BusinessException("Bitte eine Netzmaske wie 255.255.255.0 angeben.", "Netmask");
+            throw new BusinessException(T("Bitte eine Netzmaske wie 255.255.255.0 angeben.", "Please enter a netmask like 255.255.255.0."), "Netmask");
         }
 
         if (!UnraidSetup.IsIpv4(gateway))
         {
-            throw new BusinessException("Bitte das Gateway angeben – meist der Router, z. B. 192.168.1.1.", "Gateway");
+            throw new BusinessException(T("Bitte das Gateway angeben – meist der Router, z. B. 192.168.1.1.", "Please enter the gateway – usually the router, e.g. 192.168.1.1."), "Gateway");
         }
 
         if (!SameNetwork(address, gateway, netmask))
         {
-            throw new BusinessException("Das Gateway liegt nicht im Netz der IP-Adresse (Netzmaske prüfen).", "Gateway");
+            throw new BusinessException(T("Das Gateway liegt nicht im Netz der IP-Adresse (Netzmaske prüfen).", "The gateway is not in the network of the IP address (check the netmask)."), "Gateway");
         }
 
         if (!UnraidSetup.IsIpv4(dns))
         {
-            throw new BusinessException("Bitte einen DNS-Server angeben – meist der Router.", "DnsServer");
+            throw new BusinessException(T("Bitte einen DNS-Server angeben – meist der Router.", "Please enter a DNS server – usually the router."), "DnsServer");
         }
 
         return new UnraidOptions { ServerName = name, UseStaticAddress = true, IpAddress = address, Netmask = netmask, Gateway = gateway, DnsServer = dns };
@@ -483,7 +488,8 @@ public static partial class FlashService
         var host = options.HostName.Trim();
         if (host.Length > 0 && !HostName().IsMatch(host))
         {
-            throw new BusinessException("Ein Rechnername besteht aus Buchstaben, Ziffern und „-“ (höchstens 63, nicht am Anfang oder Ende).", "HostName");
+            throw new BusinessException(T("Ein Rechnername besteht aus Buchstaben, Ziffern und „-“ (höchstens 63, nicht am Anfang oder Ende).",
+                "A host name consists of letters, digits and “-” (at most 63, not at the start or end)."), "HostName");
         }
 
         var user = options.UserName.Trim();
@@ -491,25 +497,28 @@ public static partial class FlashService
         {
             if (!UserName().IsMatch(user) || user == "root")
             {
-                throw new BusinessException("Ein Benutzername besteht aus Kleinbuchstaben, Ziffern, „-“ und „_“ und beginnt mit einem Buchstaben (nicht „root“).", "PiUserName");
+                throw new BusinessException(T("Ein Benutzername besteht aus Kleinbuchstaben, Ziffern, „-“ und „_“ und beginnt mit einem Buchstaben (nicht „root“).",
+                    "A user name consists of lowercase letters, digits, “-” and “_” and starts with a letter (not “root”)."), "PiUserName");
             }
 
             if (requirePasswords && options.Password.Length == 0)
             {
-                throw new BusinessException("Bitte ein Passwort für den Benutzer angeben.", "PiPassword");
+                throw new BusinessException(T("Bitte ein Passwort für den Benutzer angeben.", "Please enter a password for the user."), "PiPassword");
             }
         }
 
         if (options.EnableSsh && options.SshKeysOnly && options.SshPublicKeys.Trim().Length == 0)
         {
-            throw new BusinessException("Für „nur mit Schlüssel“ bitte mindestens einen öffentlichen SSH-Schlüssel angeben.", "SshPublicKeys");
+            throw new BusinessException(T("Für „nur mit Schlüssel“ bitte mindestens einen öffentlichen SSH-Schlüssel angeben.",
+                "For “key only” please enter at least one public SSH key."), "SshPublicKeys");
         }
 
         foreach (var key in options.SshPublicKeys.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             if (!SshKey().IsMatch(key))
             {
-                throw new BusinessException("Das ist kein öffentlicher SSH-Schlüssel (er beginnt mit ssh-ed25519, ssh-rsa oder ecdsa-…).", "SshPublicKeys");
+                throw new BusinessException(T("Das ist kein öffentlicher SSH-Schlüssel (er beginnt mit ssh-ed25519, ssh-rsa oder ecdsa-…).",
+                    "This is not a public SSH key (it starts with ssh-ed25519, ssh-rsa or ecdsa-…)."), "SshPublicKeys");
             }
         }
 
@@ -518,28 +527,28 @@ public static partial class FlashService
         {
             if (Encoding.UTF8.GetByteCount(ssid) > 32)
             {
-                throw new BusinessException("Ein WLAN-Name hat höchstens 32 Zeichen.", "WifiName");
+                throw new BusinessException(T("Ein WLAN-Name hat höchstens 32 Zeichen.", "A Wi-Fi name has at most 32 characters."), "WifiName");
             }
 
             if (requirePasswords && options.WifiPassword.Length is < 8 or > 64 && !WifiHex().IsMatch(options.WifiPassword))
             {
-                throw new BusinessException("Ein WLAN-Passwort hat 8 bis 63 Zeichen.", "WifiPassword");
+                throw new BusinessException(T("Ein WLAN-Passwort hat 8 bis 63 Zeichen.", "A Wi-Fi password has 8 to 63 characters."), "WifiPassword");
             }
 
             if (!Country().IsMatch(options.WifiCountry.Trim()))
             {
-                throw new BusinessException("Bitte das Land des WLANs wählen (z. B. DE).", "WifiCountry");
+                throw new BusinessException(T("Bitte das Land des WLANs wählen (z. B. DE).", "Please choose the country of the Wi-Fi (e.g. DE)."), "WifiCountry");
             }
         }
 
         if (options.TimeZone.Trim().Length > 0 && !TimeZone().IsMatch(options.TimeZone.Trim()))
         {
-            throw new BusinessException("Eine Zeitzone heißt z. B. Europe/Berlin.", "TimeZone");
+            throw new BusinessException(T("Eine Zeitzone heißt z. B. Europe/Berlin.", "A time zone is named like Europe/Berlin."), "TimeZone");
         }
 
         if (options.KeyboardLayout.Trim().Length > 0 && !Keyboard().IsMatch(options.KeyboardLayout.Trim()))
         {
-            throw new BusinessException("Ein Tastaturlayout heißt z. B. de oder us.", "KeyboardLayout");
+            throw new BusinessException(T("Ein Tastaturlayout heißt z. B. de oder us.", "A keyboard layout is named like de or us."), "KeyboardLayout");
         }
     }
 
@@ -551,22 +560,22 @@ public static partial class FlashService
             var target = file.TargetPath.Replace('\\', '/').Trim('/');
             if (target.Length == 0 && !Directory.Exists(file.SourcePath))
             {
-                throw new BusinessException("Bitte angeben, wohin die Datei auf dem Laufwerk soll.", "Files");
+                throw new BusinessException(T("Bitte angeben, wohin die Datei auf dem Laufwerk soll.", "Please enter where the file should go on the drive."), "Files");
             }
 
             if (target.Split('/').Any(part => part is "." or ".." || part.IndexOfAny(Path.GetInvalidFileNameChars().Concat(['<', '>', ':', '"', '|', '?', '*']).ToArray()) >= 0))
             {
-                throw new BusinessException($"„{file.TargetPath}“ ist kein gültiger Pfad auf dem Laufwerk.", "Files");
+                throw new BusinessException(F("„{0}“ ist kein gültiger Pfad auf dem Laufwerk.", "“{0}” is not a valid path on the drive.", file.TargetPath), "Files");
             }
 
             if (!file.IsEmbedded && !File.Exists(file.SourcePath) && !Directory.Exists(file.SourcePath))
             {
-                throw new BusinessException($"„{file.SourcePath}“ gibt es nicht (mehr).", "Files");
+                throw new BusinessException(F("„{0}“ gibt es nicht (mehr).", "“{0}” does not exist (anymore).", file.SourcePath), "Files");
             }
 
             if (File.Exists(file.SourcePath) && new FileInfo(file.SourcePath).Length > FlashEngine.FatMaxFileSize)
             {
-                throw new BusinessException($"„{Path.GetFileName(file.SourcePath)}“ ist größer als 4 GB – FAT32 kann sie nicht aufnehmen.", "Files");
+                throw new BusinessException(F("„{0}“ ist größer als 4 GB – FAT32 kann sie nicht aufnehmen.", "“{0}” is larger than 4 GB – FAT32 cannot hold it.", Path.GetFileName(file.SourcePath)), "Files");
             }
         }
 

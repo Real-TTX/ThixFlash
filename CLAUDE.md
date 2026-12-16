@@ -23,7 +23,7 @@ the ISO from the download folder.
 **Windows ISOs are never fetched through Microsoft's private download API**: it only answers after imitating the browser fingerprint check
 (ov-df.microsoft.com) – what Fido/Rufus do – and ThixFlash does not get around bot protection.
 **MatCloud** (the cloud of all Thix apps, sibling repository `../MatCloud`, app id `flash`, the **general sync**, no module of its own)
-keeps the profiles the same on every device. UI language German; code, comments and identifiers English.
+keeps the profiles the same on every device. UI in **German and English** (MatDesign docs/LANGUAGES.md): the system decides, the setting Sprache/Language (Einstellungen › Allgemein) overrides it at the next start; code, comments and identifiers English.
 
 Stack: **.NET 10**, C#. Desktop: **Avalonia 11.3** with **MatDesktop** (the desktop toolkit of MatDesign: Fluent in the colours of the tokens,
 title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite), **LTRData.DiscUtils** (FAT, ISO 9660, UDF, ext: reading ISOs, building FAT32
@@ -44,8 +44,8 @@ DESK, TRAY and SETUP. The scaffolding (setup, updates, autostart, tray, self tes
   network), SHA-512 crypt and WPA test vectors, WIM header, block cache, worker JSON, diskutil plists), `SyncTests`
   (two computers against `FakeCloud`: profiles shared, passwords/paths/history never), `UiTests` (the write page and its options, writing from the
   page, "Images herunterladen" and Windows from the browser, a profile from the page, every page light/dark with the keys, formatting, backup +
-  restore, snapshot, word mark, version, tray, colours, the copies) and `PlatformTests` (setup, autostart, updates, the install options with `--minimize-to-tray`); `UiTests` also turns "Anwendung ins Tray minimieren" on and off (the tray icon, closing hides or ends). `THIXFLASH_SCREENSHOTS=<folder>` keeps the screenshots. Tests take about 2 minutes. `THIXFLASH_LIVE_CATALOG=1` lets `Live_every_product_of_the_catalog_finds_its_versions_at_its_source` read every source of catalog/images.json for real (no image downloaded) – run it after changing the catalog.
-- **Snapshots:** `dotnet run --project src/ThixFlash -- --snapshot docs/images` draws every window headless (light, dark, 1x, natural size) with
+  restore, snapshot, word mark, version, tray, colours, the copies), `LanguageTests` (English: every page and form without a German word) and `PlatformTests` (setup, autostart, updates, the install options with `--minimize-to-tray`); `UiTests` also turns "Anwendung ins Tray minimieren" on and off (the tray icon, closing hides or ends). `THIXFLASH_SCREENSHOTS=<folder>` keeps the screenshots. Tests take about 2 minutes. `THIXFLASH_LIVE_CATALOG=1` lets `Live_every_product_of_the_catalog_finds_its_versions_at_its_source` read every source of catalog/images.json for real (no image downloaded) – run it after changing the catalog.
+- **Snapshots:** `dotnet run --project src/ThixFlash -- --snapshot docs/images [--language en]` draws every window headless (light, dark, 1x, natural size) with
   `SampleData` (a Windows 11 ISO with install.wim and editions, a hybrid Ubuntu ISO, a packed Raspberry Pi OS image, an Unraid 7.4.1 zip – small
   but real files; drives
   SanDisk Ultra, Generic SD/MMC, Samsung T7; profiles; history) and pinned clock 30.11.2026 14:32, version 1.0.0, computer ANNA-PC: `setup-*`,
@@ -57,7 +57,8 @@ DESK, TRAY and SETUP. The scaffolding (setup, updates, autostart, tray, self tes
 - **The MatCloud contract** (`src/ThixFlash.Core/MatCloud/`) is a COPY: never edit it here. Change it in MatCloud and copy it again with
   `node ../MatCloud/tools/contract-copy.js src/ThixFlash.Core`; `UiTests.The_copy_of_the_MatCloud_contract_is_unchanged` holds it. ThixFlash was
   registered with contract 1.14.0 (MatCloud main and dev since 2.12.2026).
-- **MatDesktop** (`src/ThixFlash/MatDesktop/`) is a COPY from MatDesign (0.5.1): never edit it here; `UiTests.The_copy_of_MatDesktop_is_unchanged`.
+- **Texts: German and English.** Every text a person reads is a pair, German first: `T("Speichern", "Save")` / `F("{0} Profile", "{0} profiles", n)` in `src/ThixFlash` (global static using of `MatDesktop.MatLanguage`; `MatLanguage.T` in a generic class with a type parameter `T`), the same in `src/ThixFlash.Core` (`CoreLanguage`), `{mat:T Speichern, Save}` in AXAML (a text with a backslash – the registry path of the policies – is set from code). `App.ApplyLanguage` (in `App.Initialize`, from `AppSettings.Language`; `App.LanguageForTests` first) sets the cultures of the process; `Program.Main` starts with `MatRestart.WaitForPrevious`. The elevated worker is another process: the job message carries the app's cultures (`WorkerMessage.UiCulture` / `Culture`), so its progress and result texts speak the app's language. Data stays as it is: what goes onto a stick (autounattend.xml, firstrun.sh, cloud-init, config/ of Unraid, volume labels such as UNRAID), arguments and output of diskpart/diskutil/DISM/bootsect, the worker protocol, `catalog/images.json` (its tabs, names and descriptions are German – shown as they are), the files of `SampleData` and `SampleCatalog`, a history entry's stored message, the suggested backup file name (`Sicherung-…`), log lines, problem reports, the self test report. The sample profiles and history messages follow the language. Never change the German text of a pair without the tests (they read German: `GermanTexts` pins the German words and de-DE formats; `THIXFLASH_TEST_SYSTEM_CULTURE=en-US` plays an English CI runner – run the tests once with it before a push); `LanguageTests` opens every page, tab and form and every tab of "Images herunterladen" in English and fails for a German word. Snapshots: `--language en` draws them in English (German without it); the self test runs in German.
+- **MatDesktop** (`src/ThixFlash/MatDesktop/`) is a COPY from MatDesign (0.6.1): never edit it here; `UiTests.The_copy_of_MatDesktop_is_unchanged`.
   The menu of the program on macOS (MatAppMenu: `DisableDefaultApplicationMenuItems = true` in the `MacOSPlatformOptions` of `Program.BuildAvaloniaApp` – not `UseMatAppMenu()`, which those options would undo – and `MatAppMenu.Install` in `App.Initialize`): „Über ThixFlash“ opens the About page, „Einstellungen …“ (⌘,) the settings page (both through `ShowMainWindow`, also when the window is hidden); „ThixFlash beenden“ (⌘Q) = `RequestExitAsync`, the tray's Beenden (asks while a job runs).
 - Icons: `cd tools && npm install && node render-icons.js` renders `branding/*.svg` into `branding/png` and `src/ThixFlash/Assets`
   (see branding/README.md). The logo is also in MatCloud (`src/MatCloud/wwwroot/img/apps/thixflash*`).
@@ -134,7 +135,7 @@ src/ThixFlash          (Avalonia app)
                        installer.json, "tray" = "Anwendung ins Tray minimieren" after the autostart), ConfirmDialog,
                        CatalogDialog ("Images herunterladen": the tabs of the catalog, a CatalogList per tab with its folders; under the list the versions of the product selected – "Neueste: …" preselected),
                        ProblemReportDialog
-  Texts                the German words of the model values
+  Texts                the words of the model values, German and English
 tests/ThixFlash.Tests  CoreTests, SyncTests, UiTests, PlatformTests; FakeCloud = MatCloud's general sync in memory; TestData = file drives
 ```
 
