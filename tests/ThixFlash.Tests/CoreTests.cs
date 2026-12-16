@@ -107,6 +107,18 @@ public sealed class CoreTests : IDisposable
     }
 
     [Fact]
+    public void After_a_test_the_settings_never_go_to_the_persons_data_folder()
+    {
+        // the write page remembers an image once its inspection ends – that may be after its test
+        new TestData().Dispose();
+        var persons = OperatingSystem.IsMacOS()
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Application Support", "ThixFlash")
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ThixFlash");
+        Assert.Equal(TestSandbox.Outside, AppPaths.DataDirectory);
+        Assert.NotEqual(Path.GetFullPath(persons), Path.GetFullPath(AppPaths.SettingsFile[..^"settings.json".Length].TrimEnd('\\', '/')));
+    }
+
+    [Fact]
     public void Packed_images_are_unpacked_on_the_fly()
     {
         var content = Encoding.ASCII.GetBytes(string.Concat(Enumerable.Repeat("ThixFlash ", 50_000)));

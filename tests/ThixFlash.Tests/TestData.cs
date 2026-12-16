@@ -9,6 +9,35 @@ using ThixFlash.Core.Platform;
 namespace ThixFlash.Tests;
 
 /// <summary>
+/// The test process never sees the person's data folder (%LocalAppData%\ThixFlash, ~/Library/Application Support/ThixFlash): from the
+/// moment the assembly loads – before any test, also those without <see cref="TestData"/> – and between the tests the data folder is
+/// <see cref="Outside"/>. Work that ends after its test (an image the write page inspected and then remembers) lands there, not in the
+/// person's settings.json. The variable also covers a program a test starts.
+/// </summary>
+internal static class TestSandbox
+{
+    public static readonly string Outside = Path.Combine(Path.GetTempPath(), "thixflash-tests", "outside-" + Environment.ProcessId);
+
+    [System.Runtime.CompilerServices.ModuleInitializer]
+    internal static void Initialize()
+    {
+        Directory.CreateDirectory(Outside);
+        Environment.SetEnvironmentVariable(AppPaths.DataDirectoryVariable, Outside);
+        AppPaths.UseDirectoryForTests(Outside);
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        {
+            try
+            {
+                Directory.Delete(Outside, recursive: true);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+            }
+        };
+    }
+}
+
+/// <summary>
 /// Every test gets its own data folder, drives that are image files (no real drive is ever listed or written), a token store in memory and no
 /// machine policies. Nothing a test does touches real drives, settings, the Keychain or the registry, no file is opened, shown or moved to the trash by the
 /// system (<see cref="FileSystemActions.ForTests"/>), and no address or folder opens (<see cref="Ui.OpenExternalForTests"/>).
@@ -73,7 +102,7 @@ internal sealed class TestData : IDisposable
         TokenStore.UseMemoryForTests(false);
         CloudHandoff.Folder = CloudHandoff.DefaultFolder();
         SettingsStore.Reset();
-        AppPaths.UseDirectoryForTests(null);
+        AppPaths.UseDirectoryForTests(TestSandbox.Outside); // never null: that is the person's folder
         AppClock.Pin(null);
         try
         {
