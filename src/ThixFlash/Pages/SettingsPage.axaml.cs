@@ -49,6 +49,8 @@ public partial class SettingsPage : UserControl
         TrayRow.Description = TrayBehavior.Description;
         TraySwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { MinimizeToTray = TraySwitch.IsChecked == true }));
         ThemeChoice.SelectionChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { Theme = (ThemeChoice)Math.Max(0, ThemeChoice.SelectedIndex) }));
+        LanguageRow.LanguageChanged += (_, language) => Apply(() => SettingsService.Update(settings => settings with { Language = language }));
+        LanguageRow.RestartRequested += (_, _) => App.Instance.Restart();
         NotifySwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { NotifyWhenDone = NotifySwitch.IsChecked == true }));
         VerifySwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { VerifyAfterWriting = VerifySwitch.IsChecked == true }));
         EjectSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { EjectWhenDone = EjectSwitch.IsChecked == true }));
@@ -91,6 +93,7 @@ public partial class SettingsPage : UserControl
             TraySwitch.IsChecked = settings.MinimizeToTray;
             TraySwitch.IsEnabled = !locked;
             ThemeChoice.SelectedIndex = (int)settings.Theme;
+            LanguageRow.Show(settings.Language);
             NotifySwitch.IsChecked = settings.NotifyWhenDone;
             VerifySwitch.IsChecked = settings.VerifyAfterWriting;
             EjectSwitch.IsChecked = settings.EjectWhenDone;
@@ -100,7 +103,7 @@ public partial class SettingsPage : UserControl
             BackupFolderRow.Description = SettingsService.BackupFolder();
             DownloadFolderRow.Description = SettingsService.DownloadFolder();
 
-            foreach (var control in new Control[] { ThemeChoice, NotifySwitch, VerifySwitch, EjectSwitch, ExternalSwitch, SchemeChoice, BackupFormatChoice,
+            foreach (var control in new Control[] { ThemeChoice, LanguageRow, NotifySwitch, VerifySwitch, EjectSwitch, ExternalSwitch, SchemeChoice, BackupFormatChoice,
                          BackupFolderRow, DownloadFolderRow, CheckUpdatesSwitch, AutoInstallSwitch })
             {
                 control.IsEnabled = !locked;

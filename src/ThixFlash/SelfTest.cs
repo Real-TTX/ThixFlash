@@ -27,6 +27,7 @@ internal static class SelfTest
 
     public static async Task<int> RunAsync(string reportPath)
     {
+        App.ApplyLanguage(MatDesktop.MatLanguage.German);
         var report = new StringBuilder($"ThixFlash {AppInfo.Version} self test, data folder {AppPaths.DataDirectory}{Environment.NewLine}");
         var failures = 0;
         TokenStore.UseMemoryForTests(true);

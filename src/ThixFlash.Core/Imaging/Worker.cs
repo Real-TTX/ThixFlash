@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
@@ -11,8 +12,12 @@ using ThixFlash.Core.Models;
 
 namespace ThixFlash.Core.Imaging;
 
-/// <summary>One line on the pipe between the app and the elevated worker (JSON).</summary>
-internal sealed record WorkerMessage(string Type, FlashJob? Job = null, JobProgress? Progress = null, JobResult? Result = null, string? Message = null)
+/// <summary>
+/// One line on the pipe between the app and the elevated worker (JSON). The job carries the cultures of the app (<see cref="UiCulture"/>, <see cref="Culture"/>): the worker
+/// is another process that did not read the setting Language, and its progress and result texts are shown by the app.
+/// </summary>
+internal sealed record WorkerMessage(string Type, FlashJob? Job = null, JobProgress? Progress = null, JobResult? Result = null, string? Message = null,
+    string? UiCulture = null, string? Culture = null)
 {
     public const string Hello = "hello";
     public const string StartJob = "job";
@@ -70,11 +75,13 @@ internal static class WorkerHost
 
         Send(new WorkerMessage(WorkerMessage.Hello));
         var first = reader.ReadLine();
-        var job = first is null ? null : JsonSerializer.Deserialize<WorkerMessage>(first, WorkerMessage.Json)?.Job;
-        if (job is null)
+        var start = first is null ? null : JsonSerializer.Deserialize<WorkerMessage>(first, WorkerMessage.Json);
+        if (start?.Job is not { } job)
         {
             return 2;
         }
+
+        SpeakLike(start);
 
         using var cancel = new CancellationTokenSource();
         var listener = new Thread(() =>
@@ -116,6 +123,27 @@ internal static class WorkerHost
 
         Send(new WorkerMessage(WorkerMessage.Done, Result: result));
         return result.Success ? 0 : 1;
+    }
+
+    /// <summary>The worker speaks the language the app chose (its texts reach the person through the app), not the one of the system.</summary>
+    private static void SpeakLike(WorkerMessage start)
+    {
+        try
+        {
+            if (start.UiCulture is { Length: > 0 } ui)
+            {
+                CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(ui);
+            }
+
+            if (start.Culture is { Length: > 0 } formats)
+            {
+                CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(formats);
+            }
+        }
+        catch (CultureNotFoundException)
+        {
+            // an unknown culture: the system's
+        }
     }
 }
 
@@ -197,7 +225,9 @@ internal static class Elevation
             return JobResult.Failed("Der Hilfsprozess mit Administratorrechten hat sich nicht gemeldet.");
         }
 
-        await writer.WriteLineAsync(JsonSerializer.Serialize(new WorkerMessage(WorkerMessage.StartJob, job), WorkerMessage.Json));
+        var uiCulture = (CultureInfo.DefaultThreadCurrentUICulture ?? CultureInfo.CurrentUICulture).Name;
+        var culture = (CultureInfo.DefaultThreadCurrentCulture ?? CultureInfo.CurrentCulture).Name;
+        await writer.WriteLineAsync(JsonSerializer.Serialize(new WorkerMessage(WorkerMessage.StartJob, job, UiCulture: uiCulture, Culture: culture), WorkerMessage.Json));
         await using var onCancel = cancellationToken.Register(() =>
         {
             try

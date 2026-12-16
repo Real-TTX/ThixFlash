@@ -30,6 +30,7 @@
                   <ComboBoxItem Content="Dunkel" />
                 </ComboBox>
               </mat:MatSettingRow>
+              <mat:MatLanguageRow x:Name="LanguageRow" />
               <mat:MatSettingRow Title="Benachrichtigen, wenn ein Auftrag fertig ist" BorderThickness="0" Description="Eine Mitteilung, wenn Schreiben, Sichern oder Formatieren fertig ist – auch bei geschlossenem Fenster.">
                 <ToggleSwitch x:Name="NotifySwitch" OnContent="" OffContent="" AutomationProperties.Name="Benachrichtigen, wenn ein Auftrag fertig ist" />
               </mat:MatSettingRow>
