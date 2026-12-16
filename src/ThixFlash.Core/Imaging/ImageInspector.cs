@@ -134,9 +134,13 @@ internal static partial class ImageInspector
             };
         }
 
-        var title = LinuxTitle(iso, Find(".disk/info")) ?? (label.Length > 0 ? label : PrettyName(path));
-        var isLinux = HasFolder("casper") || HasFolder("live") || HasFolder("isolinux") || HasFolder("boot/grub") || HasFolder("arch") || HasFolder("images") || Has(".disk/info");
-        IReadOnlyList<WriteMode> modes = hybrid ? [WriteMode.Raw, WriteMode.Files] : hasEfi ? [WriteMode.Files, WriteMode.Raw] : [WriteMode.Raw];
+        // Proxmox (VE, Backup Server, Mail Gateway): .cd-info and .pve-cd-id.txt next to the folder proxmox – without Rock Ridge "_CD_INFO"
+        var cdInfo = files.Select(entry => entry.Path).FirstOrDefault(entry => ProxmoxCdInfo().IsMatch(CleanPath(entry)));
+        var needsWholeIso = cdInfo is not null && HasFolder("proxmox");
+
+        var title = (needsWholeIso ? ProxmoxTitle(iso, cdInfo!) : null) ?? LinuxTitle(iso, Find(".disk/info")) ?? (label.Length > 0 ? label : PrettyName(path));
+        var isLinux = needsWholeIso || HasFolder("casper") || HasFolder("live") || HasFolder("isolinux") || HasFolder("boot/grub") || HasFolder("arch") || HasFolder("images") || Has(".disk/info");
+        IReadOnlyList<WriteMode> modes = needsWholeIso ? [WriteMode.Raw] : hybrid ? [WriteMode.Raw, WriteMode.Files] : hasEfi ? [WriteMode.Files, WriteMode.Raw] : [WriteMode.Raw];
         return new ImageInfo
         {
             Path = path,
@@ -147,6 +151,7 @@ internal static partial class ImageInspector
             Title = title,
             Label = label,
             IsHybrid = hybrid,
+            NeedsWholeIso = needsWholeIso,
             HasEfiBoot = hasEfi,
             HasBiosBoot = hasBios,
             LargestFile = largest.Item1.Replace('\\', '/'),
@@ -185,6 +190,34 @@ internal static partial class ImageInspector
             var quote = line.IndexOf('"');
             var title = (quote > 0 ? line[..quote] : line).Trim().TrimEnd('-').Trim();
             return title.Length > 0 ? title : null;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>"Proxmox VE 9.3" from .cd-info (PRODUCTLONG='Proxmox VE', RELEASE='9.3').</summary>
+    private static string? ProxmoxTitle(DiscFileSystem iso, string cdInfo)
+    {
+        try
+        {
+            using var stream = iso.OpenFile(cdInfo, FileMode.Open, FileAccess.Read);
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            while (reader.ReadLine() is { } line)
+            {
+                var equals = line.IndexOf('=');
+                if (equals > 0)
+                {
+                    values[line[..equals].Trim()] = line[(equals + 1)..].Trim().Trim('\'', '"');
+                }
+            }
+
+            var product = values.GetValueOrDefault("PRODUCTLONG", "");
+            var release = values.GetValueOrDefault("RELEASE", "");
+            var title = $"{product} {release}".Trim();
+            return product.Length > 0 && title.All(character => !char.IsControl(character)) ? title : null;
         }
         catch (IOException)
         {
@@ -353,6 +386,9 @@ internal static partial class ImageInspector
 
     [GeneratedRegex(@"^efi/boot/boot(x64|ia32|aa64|arm|riscv64)\.efi$", RegexOptions.IgnoreCase)]
     private static partial Regex EfiLoader();
+
+    [GeneratedRegex(@"^[._]cd[-_]info$", RegexOptions.IgnoreCase)]
+    private static partial Regex ProxmoxCdInfo();
 
     [GeneratedRegex(@"\.(img|raw|bin|dd)$", RegexOptions.IgnoreCase)]
     private static partial Regex RawExtension();

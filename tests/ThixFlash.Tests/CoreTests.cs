@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using DiscUtils;
 using DiscUtils.Fat;
+using DiscUtils.Iso9660;
 using DiscUtils.Streams;
 using ThixFlash.Core.Business;
 using ThixFlash.Core.Imaging;
@@ -56,6 +57,30 @@ public sealed class CoreTests : IDisposable
         Assert.Equal("Ubuntu 24.04.1 LTS", image.Title);
         Assert.Equal([WriteMode.Raw, WriteMode.Files], image.Modes);
         Assert.Equal(image.FileSize, image.RequiredSize);
+    }
+
+    [Theory]
+    [InlineData(".cd-info", ".pve-cd-id.txt")]
+    [InlineData("_CD_INFO", "_PVE_CD_.TXT")]
+    public void A_proxmox_installer_is_only_written_byte_for_byte(string cdInfo, string cdId)
+    {
+        // Proxmox' initrd looks for the ISO as ISO 9660 on every whole disk: with the files on FAT32 it stops at "searching for block device"
+        var path = Path.Combine(_data.Folder, $"proxmox-ve_9.3-1{cdInfo}.iso");
+        var builder = new CDBuilder { UseJoliet = true, VolumeIdentifier = "PVE" };
+        builder.AddFile(cdInfo, Encoding.ASCII.GetBytes("RELEASE='9.3'\nISORELEASE='1'\nISONAME='proxmox-ve'\nARCH='amd64'\nPRODUCT='pve'\nPRODUCTLONG='Proxmox VE'\n"));
+        builder.AddFile(cdId, Encoding.ASCII.GetBytes("01a212ae-abac-7db3-9d92-09149ac34b46\n"));
+        builder.AddFile(@"proxmox\packages\pve-manager.deb", new byte[4096]);
+        builder.AddFile(@"boot\grub\grub.cfg", Encoding.ASCII.GetBytes("menuentry \"Install Proxmox VE (Graphical)\" {}"));
+        builder.AddFile(@"EFI\BOOT\BOOTX64.EFI", new byte[8192]);
+        builder.Build(path);
+
+        var image = ImageService.Inspect(path);
+        Assert.True(image.NeedsWholeIso);
+        Assert.Equal(ImageFlavor.Linux, image.Flavor);
+        Assert.Equal("Proxmox VE 9.3", image.Title);
+        Assert.Equal([WriteMode.Raw], image.Modes);
+        Assert.Contains("ganzen Laufwerk", ImageService.ModeHint(WriteMode.Raw, image));
+        Assert.Throws<BusinessException>(() => FlashService.PrepareWrite(new WriteRequest { ImagePath = path, DriveId = _data.AddDrive("Stick", 64 * MiB).Id, Mode = WriteMode.Files }));
     }
 
     [Fact]

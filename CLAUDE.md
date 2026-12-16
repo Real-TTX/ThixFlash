@@ -8,7 +8,7 @@ Guidance for working in this repository. Keep it in sync with the code: update i
 as Rufus (desktop app with a window and – with "Anwendung ins Tray minimieren", off by default – a tray / menu bar icon): any image onto a stick, card or external disk (`.iso`, `.img`, also packed as xz,
 gz, zip, bzip2, zstd), **Windows installers** as FAT32 sticks with Rufus' **Windows options** (autounattend.xml: no TPM/Secure Boot/RAM check, no
 Microsoft account, local account, regional settings, privacy, BitLocker, licence) and **Windows To Go** (Windows only), **Linux ISOs** byte for byte
-or as files, **Raspberry Pi** systems from the catalog of the Raspberry Pi Imager with the first-boot **setup** (host name, user + SHA-512 crypt
+or as files (Proxmox VE/Backup Server/Mail Gateway only byte for byte: their installer looks for the ISO on the whole drive – `ImageInfo.NeedsWholeIso`, found by `.cd-info` + `proxmox/`), **Raspberry Pi** systems from the catalog of the Raspberry Pi Imager with the first-boot **setup** (host name, user + SHA-512 crypt
 hash, SSH, Wi-Fi with its WPA key, time zone, keyboard; firstrun.sh or cloud-init by the system on the card), **Unraid** sticks as Unraid's USB
 Creator makes them (the files of the release zip on FAT32 "UNRAID", MBR, server name and fixed address in config/; UEFI start – ThixFlash runs no
 make_bootable and no program out of a download, the person runs make_bootable for a BIOS), **own files** injected after the

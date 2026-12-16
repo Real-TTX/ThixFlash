@@ -85,6 +85,13 @@ public sealed record ImageInfo
     /// <summary>An ISO that is also a disk image (isohybrid: an MBR or a GPT in front): DD works.</summary>
     public bool IsHybrid { get; init; }
 
+    /// <summary>
+    /// An installer that looks for its ISO itself, as an ISO 9660 file system on the whole drive (Proxmox VE, Backup Server, Mail Gateway: their
+    /// initrd checks every disk for .pve-cd-id.txt): only DD works – with the files on FAT32 it starts, but the installer stops at "searching for
+    /// block device containing the ISO".
+    /// </summary>
+    public bool NeedsWholeIso { get; init; }
+
     /// <summary>Starts on UEFI (EFI/BOOT/BOOT*.EFI).</summary>
     public bool HasEfiBoot { get; init; }
 

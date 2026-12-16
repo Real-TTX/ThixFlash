@@ -63,6 +63,8 @@ public static class ImageService
             "The files of the ISO go onto a FAT32 partition: starts via UEFI, custom files are possible, the stick stays writable."),
         WriteMode.WindowsToGo => T("Windows wird auf das Laufwerk installiert und startet von dort – auf jedem PC. Braucht ein schnelles Laufwerk ab 32 GB.",
             "Windows is installed onto the drive and starts from there – on any PC. Needs a fast drive of 32 GB or more."),
+        _ when image.NeedsWholeIso => T("Das ISO wird Byte für Byte geschrieben – anders startet der Installer nicht: er sucht sein ISO auf dem ganzen Laufwerk, kopierte Dateien findet er nicht.",
+            "The ISO is written byte for byte – the installer does not start otherwise: it looks for its ISO on the whole drive and does not find copied files."),
         _ when image.Kind == ImageKind.Iso => T("Das ISO wird Byte für Byte geschrieben – der sicherste Weg für Linux (UEFI und BIOS).",
             "The ISO is written byte for byte – the safest way for Linux (UEFI and BIOS)."),
         _ => T("Das Image wird Byte für Byte geschrieben, gepackte Images werden dabei entpackt.", "The image is written byte for byte; packed images are unpacked along the way."),
