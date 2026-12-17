@@ -73,11 +73,11 @@ public static class CatalogService
         }
         catch (Exception exception) when (IsUnreachable(exception, cancellationToken))
         {
-            throw new BusinessException("Der Katalog ist nicht erreichbar – ist der Computer online?");
+            throw new BusinessException(T("Der Katalog ist nicht erreichbar – ist der Computer online?", "The catalog cannot be reached – is the computer online?"));
         }
         catch (JsonException)
         {
-            throw new BusinessException("Der Katalog des Raspberry Pi Imagers ließ sich nicht lesen.");
+            throw new BusinessException(T("Der Katalog des Raspberry Pi Imagers ließ sich nicht lesen.", "The catalog of the Raspberry Pi Imager could not be read."));
         }
     }
 
@@ -96,12 +96,12 @@ public static class CatalogService
         }
         catch (Exception exception) when (IsUnreachable(exception, cancellationToken))
         {
-            throw new BusinessException($"{folder.Name} ist nicht erreichbar – ist der Computer online?");
+            throw new BusinessException(F("{0} ist nicht erreichbar – ist der Computer online?", "{0} cannot be reached – is the computer online?", folder.Name));
         }
         catch (JsonException exception)
         {
             Log.Warning($"Catalog of {folder.Name} not readable: {exception.Message}");
-            throw new BusinessException($"Die Liste von {folder.Name} ließ sich nicht lesen.");
+            throw new BusinessException(F("Die Liste von {0} ließ sich nicht lesen.", "The list of {0} could not be read.", folder.Name));
         }
     }
 
@@ -124,18 +124,18 @@ public static class CatalogService
         }
         catch (Exception exception) when (IsUnreachable(exception, cancellationToken))
         {
-            throw new BusinessException($"{product.Name} ist nicht erreichbar – ist der Computer online?");
+            throw new BusinessException(F("{0} ist nicht erreichbar – ist der Computer online?", "{0} cannot be reached – is the computer online?", product.Name));
         }
         catch (Exception exception) when (exception is JsonException or FormatException or ArgumentException or System.Text.RegularExpressions.RegexMatchTimeoutException)
         {
             Log.Warning($"Versions of {product.Name} not readable: {exception.Message}");
-            throw new BusinessException($"Die Versionen von {product.Name} ließen sich nicht lesen.");
+            throw new BusinessException(F("Die Versionen von {0} ließen sich nicht lesen.", "The versions of {0} could not be read.", product.Name));
         }
 
         if (versions.Count == 0)
         {
             Log.Warning($"No version of {product.Name} found in its source");
-            throw new BusinessException($"Für {product.Name} hat ThixFlash gerade keine Version gefunden.");
+            throw new BusinessException(F("Für {0} hat ThixFlash gerade keine Version gefunden.", "ThixFlash found no version of {0} right now.", product.Name));
         }
 
         var sizes = await Task.WhenAll(versions.Select(version => version.DownloadSize > 0 ? Task.FromResult(version.DownloadSize) : SizeOfAsync(version.Url, cancellationToken)));
@@ -152,7 +152,7 @@ public static class CatalogService
         AccessPolicy.EnsureDownloadsAllowed();
         if (!Uri.TryCreate(entry.Url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
         {
-            throw new BusinessException("Für diesen Eintrag gibt es keinen Download.");
+            throw new BusinessException(T("Für diesen Eintrag gibt es keinen Download.", "There is no download for this entry."));
         }
 
         if (entry.DownloadSha256.Length == 0 && entry.ChecksumUrl.Length > 0)
@@ -227,7 +227,8 @@ public static class CatalogService
             {
                 TryDelete(part);
                 Log.Warning($"Download of {entry.FileName} does not match its checksum");
-                throw new BusinessException("Der Download ist beschädigt: seine Prüfsumme stimmt nicht. Bitte noch einmal versuchen.");
+                throw new BusinessException(T("Der Download ist beschädigt: seine Prüfsumme stimmt nicht. Bitte noch einmal versuchen.",
+                    "The download is damaged: its checksum does not match. Please try again."));
             }
 
             File.Move(part, target, overwrite: true);
@@ -242,7 +243,7 @@ public static class CatalogService
                 throw new OperationCanceledException(cancellationToken);
             }
 
-            throw new BusinessException($"Der Download ist fehlgeschlagen: {exception.Message}");
+            throw new BusinessException(F("Der Download ist fehlgeschlagen: {0}", "The download failed: {0}", exception.Message));
         }
         catch (OperationCanceledException)
         {
@@ -268,7 +269,7 @@ public static class CatalogService
     {
         if (!entry.IsBrowserDownload)
         {
-            throw new BusinessException("Dieser Eintrag wird nicht im Browser heruntergeladen.");
+            throw new BusinessException(T("Dieser Eintrag wird nicht im Browser heruntergeladen.", "This entry is not downloaded in the browser."));
         }
 
         // the clocks of file systems are coarse
@@ -393,14 +394,30 @@ public static class CatalogService
                 text = await Http.GetStringAsync(uri, cancellationToken);
             }
 
-            Directory.CreateDirectory(CacheFolder);
-            await File.WriteAllTextAsync(cache, text, cancellationToken);
+            await KeepAsync(cache, text, cancellationToken);
             return text;
         }
         catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or IOException && !cancellationToken.IsCancellationRequested && File.Exists(cache))
         {
             Log.Warning($"{url} not reachable, the copy of the last time is used: {exception.Message}");
             return await File.ReadAllTextAsync(cache, CancellationToken.None);
+        }
+    }
+
+    /// <summary>
+    /// Keeps the text of an address for no network. Only a help: when it cannot be written (the same address read twice at once, e.g. a product
+    /// selected twice in quick succession, writes the same file), the text read is used all the same.
+    /// </summary>
+    private static async Task KeepAsync(string cache, string text, CancellationToken cancellationToken)
+    {
+        try
+        {
+            Directory.CreateDirectory(CacheFolder);
+            await File.WriteAllTextAsync(cache, text, cancellationToken);
+        }
+        catch (IOException exception)
+        {
+            Log.Warning($"The copy of {Path.GetFileName(cache)} for no network was not written: {exception.Message}");
         }
     }
 
@@ -414,14 +431,15 @@ public static class CatalogService
         }
         catch (Exception exception) when (IsUnreachable(exception, cancellationToken))
         {
-            throw new BusinessException("Die Prüfsumme des Downloads ist nicht erreichbar – ist der Computer online?");
+            throw new BusinessException(T("Die Prüfsumme des Downloads ist nicht erreichbar – ist der Computer online?", "The checksum of the download cannot be reached – is the computer online?"));
         }
 
         var sha256 = ImageResolver.ChecksumFor(text, entry.FileName, entry.ChecksumPattern);
         if (sha256.Length == 0)
         {
             Log.Warning($"No checksum of {entry.FileName} in {entry.ChecksumUrl}");
-            throw new BusinessException("Die Prüfsumme dieses Downloads ließ sich nicht lesen – ungeprüft lädt ThixFlash ihn nicht.");
+            throw new BusinessException(T("Die Prüfsumme dieses Downloads ließ sich nicht lesen – ungeprüft lädt ThixFlash ihn nicht.",
+                "The checksum of this download could not be read – ThixFlash does not download it unchecked."));
         }
 
         return entry with { DownloadSha256 = sha256, ImageSha256 = ImageResolver.IsUnpacked(entry.FileName) ? sha256 : entry.ImageSha256 };

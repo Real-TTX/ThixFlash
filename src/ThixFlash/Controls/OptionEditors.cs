@@ -16,15 +16,15 @@ namespace ThixFlash.Controls;
 /// </summary>
 public sealed class WindowsOptionsEditor : StackPanel
 {
-    private readonly CheckBox _hardware = FormFields.Check("Anforderungen entfernen: 4 GB RAM, Secure Boot und TPM 2.0 (Windows 11)");
-    private readonly CheckBox _online = FormFields.Check("Kein Microsoft-Konto erzwingen (lokales Konto möglich)");
-    private readonly CheckBox _createAccount = FormFields.Check("Lokales Konto anlegen");
-    private readonly TextBox _accountName = FormFields.TextBox("z. B. Anna");
+    private readonly CheckBox _hardware = FormFields.Check(T("Anforderungen entfernen: 4 GB RAM, Secure Boot und TPM 2.0 (Windows 11)", "Remove requirements: 4 GB RAM, Secure Boot and TPM 2.0 (Windows 11)"));
+    private readonly CheckBox _online = FormFields.Check(T("Kein Microsoft-Konto erzwingen (lokales Konto möglich)", "Don’t require a Microsoft account (local account possible)"));
+    private readonly CheckBox _createAccount = FormFields.Check(T("Lokales Konto anlegen", "Create a local account"));
+    private readonly TextBox _accountName = FormFields.TextBox(T("z. B. Anna", "e.g. Anna"));
     private readonly MatFormField _accountField;
-    private readonly CheckBox _regional = FormFields.Check("Sprache, Region, Zeitzone und Tastatur wie dieser Computer");
-    private readonly CheckBox _privacy = FormFields.Check("Datenschutzfragen überspringen (keine Diagnosedaten senden)");
-    private readonly CheckBox _bitLocker = FormFields.Check("Automatische BitLocker-Verschlüsselung abschalten");
-    private readonly CheckBox _eula = FormFields.Check("Lizenzbedingungen nicht abfragen");
+    private readonly CheckBox _regional = FormFields.Check(T("Sprache, Region, Zeitzone und Tastatur wie dieser Computer", "Language, region, time zone and keyboard like this computer"));
+    private readonly CheckBox _privacy = FormFields.Check(T("Datenschutzfragen überspringen (keine Diagnosedaten senden)", "Skip the privacy questions (send no diagnostic data)"));
+    private readonly CheckBox _bitLocker = FormFields.Check(T("Automatische BitLocker-Verschlüsselung abschalten", "Turn off automatic BitLocker encryption"));
+    private readonly CheckBox _eula = FormFields.Check(T("Lizenzbedingungen nicht abfragen", "Don’t ask for the license terms"));
 
     public WindowsOptionsEditor()
     {
@@ -32,8 +32,9 @@ public sealed class WindowsOptionsEditor : StackPanel
         Margin = new Thickness(0, 12, 0, 0);
         MaxWidth = 680;
         HorizontalAlignment = HorizontalAlignment.Left;
-        AutomationProperties.SetName(_accountName, "Name des lokalen Kontos");
-        _accountField = FormFields.Field("Name des Kontos", _accountName, "LocalAccountName", "Ohne Passwort – Windows fragt bei der ersten Anmeldung nach einem.");
+        AutomationProperties.SetName(_accountName, T("Name des lokalen Kontos", "Local account name"));
+        _accountField = FormFields.Field(T("Name des Kontos", "Account name"), _accountName, "LocalAccountName",
+            T("Ohne Passwort – Windows fragt bei der ersten Anmeldung nach einem.", "Without a password – Windows asks for one at the first sign-in."));
         _accountField.Margin = new Thickness(28, 0, 0, 8);
         _createAccount.IsCheckedChanged += (_, _) =>
         {
@@ -47,7 +48,8 @@ public sealed class WindowsOptionsEditor : StackPanel
 
         Children.Add(new TextBlock
         {
-            Text = "Windows Setup liest diese Antworten aus einer autounattend.xml, die ThixFlash auf den Stick legt.",
+            Text = T("Windows Setup liest diese Antworten aus einer autounattend.xml, die ThixFlash auf den Stick legt.",
+                "Windows Setup reads these answers from an autounattend.xml that ThixFlash puts on the stick."),
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 10),
         }.Themed("MatText.Muted"));
@@ -104,57 +106,59 @@ public sealed class RaspberryPiEditor : StackPanel
 {
     private static readonly string[] Countries = ["DE", "AT", "CH", "NL", "BE", "LU", "FR", "IT", "ES", "PL", "CZ", "DK", "SE", "NO", "FI", "GB", "IE", "US", "CA"];
 
-    private readonly CheckBox _enabled = FormFields.Check("Beim ersten Start einrichten");
+    private readonly CheckBox _enabled = FormFields.Check(T("Beim ersten Start einrichten", "Set up at the first start"));
     private readonly StackPanel _fields = new() { Spacing = 0 };
-    private readonly TextBox _host = FormFields.TextBox("z. B. raspberrypi");
-    private readonly TextBox _user = FormFields.TextBox("z. B. pi");
+    private readonly TextBox _host = FormFields.TextBox(T("z. B. raspberrypi", "e.g. raspberrypi"));
+    private readonly TextBox _user = FormFields.TextBox(T("z. B. pi", "e.g. pi"));
     private readonly TextBox _password = new() { PasswordChar = '●' };
-    private readonly CheckBox _ssh = FormFields.Check("SSH einschalten");
-    private readonly CheckBox _keysOnly = FormFields.Check("Nur mit Schlüssel anmelden (kein Passwort über SSH)");
-    private readonly TextBox _keys = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 64, Watermark = "ssh-ed25519 AAAA… name@rechner" };
+    private readonly CheckBox _ssh = FormFields.Check(T("SSH einschalten", "Turn on SSH"));
+    private readonly CheckBox _keysOnly = FormFields.Check(T("Nur mit Schlüssel anmelden (kein Passwort über SSH)", "Sign in with a key only (no password over SSH)"));
+    private readonly TextBox _keys = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 64, Watermark = T("ssh-ed25519 AAAA… name@rechner", "ssh-ed25519 AAAA… name@computer") };
     private readonly StackPanel _sshFields = new();
-    private readonly TextBox _wifi = FormFields.TextBox("Name des WLANs (SSID)");
+    private readonly TextBox _wifi = FormFields.TextBox(T("Name des WLANs (SSID)", "Wi-Fi name (SSID)"));
     private readonly TextBox _wifiPassword = new() { PasswordChar = '●' };
     private readonly ComboBox _country = new() { ItemsSource = Countries, MinWidth = 100 };
-    private readonly CheckBox _hidden = FormFields.Check("Verstecktes WLAN");
+    private readonly CheckBox _hidden = FormFields.Check(T("Verstecktes WLAN", "Hidden Wi-Fi"));
     private readonly StackPanel _wifiFields = new();
-    private readonly TextBox _timeZone = FormFields.TextBox("z. B. Europe/Berlin");
-    private readonly TextBox _keyboard = FormFields.TextBox("z. B. de");
+    private readonly TextBox _timeZone = FormFields.TextBox(T("z. B. Europe/Berlin", "e.g. Europe/Berlin"));
+    private readonly TextBox _keyboard = FormFields.TextBox(T("z. B. de", "e.g. de"));
 
     public RaspberryPiEditor()
     {
         Margin = new Thickness(0, 12, 0, 0);
         MaxWidth = 680;
         HorizontalAlignment = HorizontalAlignment.Left;
-        AutomationProperties.SetName(_password, "Passwort des Benutzers");
-        AutomationProperties.SetName(_wifiPassword, "WLAN-Passwort");
-        AutomationProperties.SetName(_keys, "Öffentliche SSH-Schlüssel");
-        AutomationProperties.SetName(_country, "Land des WLANs");
+        AutomationProperties.SetName(_password, T("Passwort des Benutzers", "User’s password"));
+        AutomationProperties.SetName(_wifiPassword, T("WLAN-Passwort", "Wi-Fi password"));
+        AutomationProperties.SetName(_keys, T("Öffentliche SSH-Schlüssel", "Public SSH keys"));
+        AutomationProperties.SetName(_country, T("Land des WLANs", "Wi-Fi country"));
         _keys.FontFamily = MatTheme.MonoFont();
-        _sshFields.Children.AddRange([_keysOnly, FormFields.Field("Öffentliche Schlüssel", _keys, "SshPublicKeys", "Einer pro Zeile.")]);
+        _sshFields.Children.AddRange([_keysOnly, FormFields.Field(T("Öffentliche Schlüssel", "Public keys"), _keys, "SshPublicKeys", T("Einer pro Zeile.", "One per line."))]);
         _sshFields.Margin = new Thickness(28, 0, 0, 4);
         _wifiFields.Children.AddRange([
-            FormFields.Field("WLAN-Passwort", _wifiPassword, "WifiPassword", "Nur auf diesem Gerät gespeichert; auf die Karte kommt nur der daraus berechnete Schlüssel."),
-            FormFields.Field("Land", _country, "WifiCountry", "Das Funkmodul sendet erst, wenn das Land gesetzt ist."),
+            FormFields.Field(T("WLAN-Passwort", "Wi-Fi password"), _wifiPassword, "WifiPassword",
+                T("Nur auf diesem Gerät gespeichert; auf die Karte kommt nur der daraus berechnete Schlüssel.", "Saved on this device only; only the key computed from it goes onto the card.")),
+            FormFields.Field(T("Land", "Country"), _country, "WifiCountry", T("Das Funkmodul sendet erst, wenn das Land gesetzt ist.", "The radio transmits only once the country is set.")),
             _hidden,
         ]);
         _fields.Children.AddRange([
-            FormFields.Field("Rechnername", _host, "HostName", "Unter diesem Namen ist der Pi im Netz erreichbar (name.local)."),
-            FormFields.Field("Benutzername", _user, "PiUserName"),
-            FormFields.Field("Passwort", _password, "PiPassword", "Auf die Karte kommt nur der Hash (SHA-512), nie das Passwort."),
+            FormFields.Field(T("Rechnername", "Host name"), _host, "HostName", T("Unter diesem Namen ist der Pi im Netz erreichbar (name.local).", "The Pi can be reached in the network by this name (name.local).")),
+            FormFields.Field(T("Benutzername", "User name"), _user, "PiUserName"),
+            FormFields.Field(T("Passwort", "Password"), _password, "PiPassword", T("Auf die Karte kommt nur der Hash (SHA-512), nie das Passwort.", "Only the hash (SHA-512) goes onto the card, never the password.")),
             _ssh,
             _sshFields,
-            FormFields.Field("WLAN", _wifi, "WifiName"),
+            FormFields.Field(T("WLAN", "Wi-Fi"), _wifi, "WifiName"),
             _wifiFields,
-            FormFields.Field("Zeitzone", _timeZone, "TimeZone"),
-            FormFields.Field("Tastaturlayout", _keyboard, "KeyboardLayout"),
+            FormFields.Field(T("Zeitzone", "Time zone"), _timeZone, "TimeZone"),
+            FormFields.Field(T("Tastaturlayout", "Keyboard layout"), _keyboard, "KeyboardLayout"),
         ]);
         _enabled.IsCheckedChanged += (_, _) => UpdateVisibility();
         _ssh.IsCheckedChanged += (_, _) => UpdateVisibility();
         _wifi.TextChanged += (_, _) => UpdateVisibility();
         Children.Add(new TextBlock
         {
-            Text = "Wie im Raspberry Pi Imager: ThixFlash schreibt die Einrichtung in die Boot-Partition – passend zum System auf der Karte (firstrun.sh oder cloud-init).",
+            Text = T("Wie im Raspberry Pi Imager: ThixFlash schreibt die Einrichtung in die Boot-Partition – passend zum System auf der Karte (firstrun.sh oder cloud-init).",
+                "As in the Raspberry Pi Imager: ThixFlash writes the setup into the boot partition – matching the system on the card (firstrun.sh or cloud-init)."),
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 10),
         }.Themed("MatText.Muted"));
@@ -249,39 +253,41 @@ public sealed class RaspberryPiEditor : StackPanel
 public sealed class UnraidEditor : StackPanel
 {
     private readonly TextBox _name = FormFields.TextBox("Tower");
-    private readonly CheckBox _static = FormFields.Check("Feste IP-Adresse statt DHCP");
+    private readonly CheckBox _static = FormFields.Check(T("Feste IP-Adresse statt DHCP", "Fixed IP address instead of DHCP"));
     private readonly StackPanel _addressFields = new();
-    private readonly TextBox _address = FormFields.TextBox("z. B. 192.168.1.10");
+    private readonly TextBox _address = FormFields.TextBox(T("z. B. 192.168.1.10", "e.g. 192.168.1.10"));
     private readonly TextBox _netmask = FormFields.TextBox("255.255.255.0");
-    private readonly TextBox _gateway = FormFields.TextBox("z. B. 192.168.1.1");
-    private readonly TextBox _dns = FormFields.TextBox("z. B. 192.168.1.1");
+    private readonly TextBox _gateway = FormFields.TextBox(T("z. B. 192.168.1.1", "e.g. 192.168.1.1"));
+    private readonly TextBox _dns = FormFields.TextBox(T("z. B. 192.168.1.1", "e.g. 192.168.1.1"));
 
     public UnraidEditor()
     {
         Margin = new Thickness(0, 12, 0, 0);
         MaxWidth = 680;
         HorizontalAlignment = HorizontalAlignment.Left;
-        AutomationProperties.SetName(_name, "Servername");
-        AutomationProperties.SetName(_address, "IP-Adresse");
-        AutomationProperties.SetName(_netmask, "Netzmaske");
-        AutomationProperties.SetName(_gateway, "Gateway");
-        AutomationProperties.SetName(_dns, "DNS-Server");
+        AutomationProperties.SetName(_name, T("Servername", "Server name"));
+        AutomationProperties.SetName(_address, T("IP-Adresse", "IP address"));
+        AutomationProperties.SetName(_netmask, T("Netzmaske", "Netmask"));
+        AutomationProperties.SetName(_gateway, T("Gateway", "Gateway"));
+        AutomationProperties.SetName(_dns, T("DNS-Server", "DNS server"));
         _addressFields.Children.AddRange([
-            FormFields.Field("IP-Adresse", _address, "IpAddress"),
-            FormFields.Field("Netzmaske", _netmask, "Netmask"),
-            FormFields.Field("Gateway", _gateway, "Gateway", "Meist der Router."),
-            FormFields.Field("DNS-Server", _dns, "DnsServer", "Meist auch der Router."),
+            FormFields.Field(T("IP-Adresse", "IP address"), _address, "IpAddress"),
+            FormFields.Field(T("Netzmaske", "Netmask"), _netmask, "Netmask"),
+            FormFields.Field(T("Gateway", "Gateway"), _gateway, "Gateway", T("Meist der Router.", "Usually the router.")),
+            FormFields.Field(T("DNS-Server", "DNS server"), _dns, "DnsServer", T("Meist auch der Router.", "Usually the router too.")),
         ]);
         _addressFields.Margin = new Thickness(28, 0, 0, 4);
         _static.IsCheckedChanged += (_, _) => _addressFields.IsVisible = _static.IsChecked == true;
         Children.Add(new TextBlock
         {
-            Text = "Wie in Unraids USB Creator: ThixFlash trägt den Namen in config/ident.cfg und die Adresse in config/network.cfg ein. Leer bleibt es bei „Tower“ und DHCP. Die Lizenz gehört zum Stick – nimm einen guten, er bleibt im Server stecken.",
+            Text = T("Wie in Unraids USB Creator: ThixFlash trägt den Namen in config/ident.cfg und die Adresse in config/network.cfg ein. Leer bleibt es bei „Tower“ und DHCP. Die Lizenz gehört zum Stick – nimm einen guten, er bleibt im Server stecken.",
+                "As in Unraid’s USB Creator: ThixFlash enters the name in config/ident.cfg and the address in config/network.cfg. Left empty, it stays “Tower” and DHCP. The license belongs to the stick – take a good one, it stays plugged into the server."),
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 10),
         }.Themed("MatText.Muted"));
         Children.AddRange([
-            FormFields.Field("Servername", _name, "ServerName", "Unter diesem Namen ist der Server im Netz erreichbar (höchstens 15 Zeichen)."),
+            FormFields.Field(T("Servername", "Server name"), _name, "ServerName",
+                T("Unter diesem Namen ist der Server im Netz erreichbar (höchstens 15 Zeichen).", "The server can be reached in the network by this name (at most 15 characters).")),
             _static,
             _addressFields,
         ]);
@@ -330,10 +336,10 @@ public sealed class FilesEditor : StackPanel
 {
     private readonly List<InjectedFile> _files = [];
     private readonly ListBox _list = new() { MinHeight = 90, MaxHeight = 220 };
-    private readonly TextBox _folder = FormFields.TextBox("leer = oberste Ebene, z. B. drivers");
-    private readonly Button _addFile = PageLayout.Button("file", "Datei hinzufügen …");
-    private readonly Button _addFolder = PageLayout.Button("folder", "Ordner hinzufügen …");
-    private readonly Button _remove = PageLayout.Button("x", "Entfernen");
+    private readonly TextBox _folder = FormFields.TextBox(T("leer = oberste Ebene, z. B. drivers", "empty = top level, e.g. drivers"));
+    private readonly Button _addFile = PageLayout.Button("file", T("Datei hinzufügen …", "Add file …"));
+    private readonly Button _addFolder = PageLayout.Button("folder", T("Ordner hinzufügen …", "Add folder …"));
+    private readonly Button _remove = PageLayout.Button("x", T("Entfernen", "Remove"));
     private readonly TextBlock _hint = new() { TextWrapping = TextWrapping.Wrap };
 
     public FilesEditor(bool forProfile)
@@ -344,12 +350,14 @@ public sealed class FilesEditor : StackPanel
         HorizontalAlignment = HorizontalAlignment.Left;
         _list.Theme = Ui.Theme("MatList");
         _list.ItemContainerTheme = Ui.Theme("MatCardRow");
-        AutomationProperties.SetName(_list, "Eigene Dateien");
-        AutomationProperties.SetName(_folder, "Zielordner auf dem Laufwerk");
+        AutomationProperties.SetName(_list, T("Eigene Dateien", "Custom files"));
+        AutomationProperties.SetName(_folder, T("Zielordner auf dem Laufwerk", "Target folder on the drive"));
         _hint.Themed("MatText.Muted");
         _hint.Text = forProfile
-            ? "Kleine Dateien (bis 256 KB, z. B. Skripte, Konfigurationen) speichert das Profil selbst – sie sind auf jedem Gerät da. Größere Dateien und Ordner bleiben Pfade dieses Computers."
-            : "Die Dateien kommen nach dem Schreiben auf das Laufwerk: im ISO-Modus auf die FAT32-Partition, bei einem Image mit Boot-Partition (z. B. Raspberry Pi) dorthin.";
+            ? T("Kleine Dateien (bis 256 KB, z. B. Skripte, Konfigurationen) speichert das Profil selbst – sie sind auf jedem Gerät da. Größere Dateien und Ordner bleiben Pfade dieses Computers.",
+                "The profile saves small files (up to 256 KB, e.g. scripts, configurations) itself – they are there on every device. Larger files and folders stay paths of this computer.")
+            : T("Die Dateien kommen nach dem Schreiben auf das Laufwerk: im ISO-Modus auf die FAT32-Partition, bei einem Image mit Boot-Partition (z. B. Raspberry Pi) dorthin.",
+                "The files go onto the drive after writing: in ISO mode onto the FAT32 partition, for an image with a boot partition (e.g. Raspberry Pi) there.");
         _addFile.Click += async (_, _) => await AddAsync(folder: false);
         _addFolder.Click += async (_, _) => await AddAsync(folder: true);
         _remove.Click += (_, _) =>
@@ -361,10 +369,10 @@ public sealed class FilesEditor : StackPanel
             }
         };
         _list.SelectionChanged += (_, _) => _remove.IsEnabled = _list.SelectedIndex >= 0;
-        var field = FormFields.Field("Dateien", _list, "Files");
+        var field = FormFields.Field(T("Dateien", "Files"), _list, "Files");
         Children.AddRange([
             _hint,
-            FormFields.Field("Zielordner auf dem Laufwerk", _folder, "TargetFolder"),
+            FormFields.Field(T("Zielordner auf dem Laufwerk", "Target folder on the drive"), _folder, "TargetFolder"),
             field,
             new ActionBar { Children = { _addFile, _addFolder, _remove }, Margin = new Thickness(0, 2, 0, 0) },
         ]);
@@ -419,7 +427,7 @@ public sealed class FilesEditor : StackPanel
 
         if (folder)
         {
-            var folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Ordner für das Laufwerk", AllowMultiple = false });
+            var folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = T("Ordner für das Laufwerk", "Folder for the drive"), AllowMultiple = false });
             if (folders.FirstOrDefault()?.TryGetLocalPath() is { } path)
             {
                 Add(path);
@@ -428,7 +436,7 @@ public sealed class FilesEditor : StackPanel
             return;
         }
 
-        var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Dateien für das Laufwerk", AllowMultiple = true });
+        var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions { Title = T("Dateien für das Laufwerk", "Files for the drive"), AllowMultiple = true });
         foreach (var file in files)
         {
             if (file.TryGetLocalPath() is { } path)
@@ -448,9 +456,9 @@ public sealed class FilesEditor : StackPanel
                 new TextBlock { Text = file.TargetPath, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis },
                 new TextBlock
                 {
-                    Text = file.IsEmbedded ? $"Im Profil gespeichert · {Ui.FormatSize(file.ContentBase64.Length * 3L / 4)} · auf allen Geräten"
-                        : Directory.Exists(file.SourcePath) ? $"Ordner {file.SourcePath} · nur dieses Gerät"
-                        : $"{file.SourcePath}{(ForProfile ? " · nur dieses Gerät" : "")}",
+                    Text = file.IsEmbedded ? F("Im Profil gespeichert · {0} · auf allen Geräten", "Saved in the profile · {0} · on all devices", Ui.FormatSize(file.ContentBase64.Length * 3L / 4))
+                        : Directory.Exists(file.SourcePath) ? F("Ordner {0} · nur dieses Gerät", "Folder {0} · this device only", file.SourcePath)
+                        : ForProfile ? F("{0} · nur dieses Gerät", "{0} · this device only", file.SourcePath) : file.SourcePath,
                     FontSize = MatTokens.Type.FsXs,
                     TextTrimming = TextTrimming.CharacterEllipsis,
                 }.Themed("MatText.Muted"),

@@ -44,8 +44,8 @@ public partial class App : Application
     {
         AvaloniaXamlLoader.Load(this);
 
-        // ThixFlash speaks German, the texts of MatDesktop (title bar, menu, tray, setup) too.
-        MatText.Language = "de";
+        // German or English (the system, or the setting Language): MatDesktop's texts, the windows and the core library follow this one choice.
+        ApplyLanguage(LanguageForTests ?? SettingsService.Get().Language);
         // the icon of every window (MatWindow.DefaultIcon): the main window, the dialogs, the setup
         MatTheme.Install(this, new MatThemeOptions(Accent) { Icon = Ui.AppIcon });
         // the menu of the program on macOS (instead of "About Avalonia"): Über ThixFlash = the About page, Einstellungen … = the settings page, ThixFlash beenden = the tray's Beenden (asks while a job runs)
@@ -105,7 +105,8 @@ public partial class App : Application
     {
         if (await Task.Run(() => SyncService.ConnectFromLauncherAsync()) is { } account)
         {
-            Ui.Post(() => _trayIcon?.ShowNotification("Mit der MatCloud verbunden", $"ThixFlash gleicht deine Profile jetzt mit der MatCloud ab (Konto {account}, angemeldet von MatLauncher)."));
+            Ui.Post(() => _trayIcon?.ShowNotification(T("Mit der MatCloud verbunden", "Connected to MatCloud"),
+                F("ThixFlash gleicht deine Profile jetzt mit der MatCloud ab (Konto {0}, angemeldet von MatLauncher).", "ThixFlash now syncs your profiles with MatCloud (account {0}, signed in by MatLauncher).", account)));
         }
     }
 
@@ -160,7 +161,7 @@ public partial class App : Application
             _trayIcon?.SetUpdateAvailable(result.IsUpdateAvailable);
             if (result is { IsUpdateAvailable: true, Manifest: { } manifest } && !SettingsService.Get().InstallUpdatesAutomatically)
             {
-                _trayIcon?.ShowNotification("Update verfügbar", $"ThixFlash {manifest.Version} kann installiert werden (Einstellungen › Updates).");
+                _trayIcon?.ShowNotification(T("Update verfügbar", "Update available"), F("ThixFlash {0} kann installiert werden (Einstellungen › Updates).", "ThixFlash {0} can be installed (Settings › Updates).", manifest.Version));
             }
         };
         UpdateCoordinator.Start();
@@ -201,10 +202,10 @@ public partial class App : Application
         var (job, result) = (outcome.Job, outcome.Result);
         var title = result.Success ? job.Kind switch
         {
-            JobKind.Backup => "Sicherung fertig",
-            JobKind.Format => "Formatiert",
-            _ => "Stick fertig",
-        } : result.Cancelled ? "Abgebrochen" : "Fehlgeschlagen";
+            JobKind.Backup => T("Sicherung fertig", "Backup done"),
+            JobKind.Format => T("Formatiert", "Formatted"),
+            _ => T("Stick fertig", "Stick done"),
+        } : result.Cancelled ? T("Abgebrochen", "Canceled") : T("Fehlgeschlagen", "Failed");
         _trayIcon?.ShowNotification(title, $"{Texts.JobTitle(job)}: {result.Message}", isWarning: !result.Success, navigate: window => window.ShowJob(job));
     });
 
@@ -216,8 +217,9 @@ public partial class App : Application
     {
         if (FlashService.Current is { } job)
         {
-            if (!await Dialogs.ConfirmDialog.AskAsync(_mainWindow is { IsVisible: true } ? _mainWindow : null, "Auftrag abbrechen und beenden?",
-                    $"„{Texts.JobTitle(job)}“ läuft noch. Beenden bricht ihn ab – das Laufwerk muss danach neu beschrieben werden.", "Abbrechen und beenden", isDestructive: true))
+            if (!await Dialogs.ConfirmDialog.AskAsync(_mainWindow is { IsVisible: true } ? _mainWindow : null, T("Auftrag abbrechen und beenden?", "Cancel the job and quit?"),
+                    F("„{0}“ läuft noch. Beenden bricht ihn ab – das Laufwerk muss danach neu beschrieben werden.", "“{0}” is still running. Quitting cancels it – the drive has to be written again afterwards.", Texts.JobTitle(job)),
+                    T("Abbrechen und beenden", "Cancel and quit"), isDestructive: true))
             {
                 return;
             }
@@ -255,6 +257,21 @@ public partial class App : Application
         ThemeChoice.Dark => MatAppearance.Dark,
         _ => MatAppearance.System,
     });
+
+    /// <summary>The language the tests run in, whatever the system and the settings say (set before the test app starts; else an English runner of CI starts the app in English).</summary>
+    internal static string? LanguageForTests { get; set; }
+
+    /// <summary>Sets the language of the process (null = the system); at the start, and in the tests and the snapshots.</summary>
+    public static string ApplyLanguage(string? setting) => MatLanguage.Apply(setting);
+
+    /// <summary>"Jetzt neu starten" of the setting Language: a new process waits for this one, which ends as Beenden does.</summary>
+    public void Restart()
+    {
+        if (MatRestart.Start())
+        {
+            ExitApplication();
+        }
+    }
 
     /// <summary>
     /// Ends the application (<paramref name="forUpdate"/>: the update of the window or the automatic one, the setup that asks a running
@@ -463,6 +480,6 @@ public partial class App : Application
             return;
         }
 
-        _trayIcon?.ShowNotification("Unerwarteter Fehler", $"{e.Exception.Message} – Details im Protokoll ({AppPaths.LogDirectory}).", isWarning: true);
+        _trayIcon?.ShowNotification(T("Unerwarteter Fehler", "Unexpected error"), F("{0} – Details im Protokoll ({1}).", "{0} – details in the log ({1}).", e.Exception.Message, AppPaths.LogDirectory), isWarning: true);
     }
 }

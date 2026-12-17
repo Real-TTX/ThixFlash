@@ -20,7 +20,7 @@ public sealed class JobPanel : Border
     private readonly TextBlock _step = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _numbers = new();
     private readonly ProgressBar _bar = new() { Maximum = 1, Height = 8, HorizontalAlignment = HorizontalAlignment.Stretch };
-    private readonly Button _cancel = PageLayout.Button("x", "Abbrechen");
+    private readonly Button _cancel = PageLayout.Button("x", T("Abbrechen", "Cancel"));
     private readonly MatIcon _icon = new() { Icon = "rocket", Size = 22, VerticalAlignment = VerticalAlignment.Top };
 
     public JobPanel(params JobKind[] kinds)
@@ -32,7 +32,7 @@ public sealed class JobPanel : Border
         _numbers.Themed("MatText.Muted");
         _step.Themed("MatText.Muted");
         _icon.Use(MatIcon.ForegroundProperty, "Mat.AccentText");
-        AutomationProperties.SetName(_bar, "Fortschritt");
+        AutomationProperties.SetName(_bar, T("Fortschritt", "Progress"));
         _cancel.Click += (_, _) => FlashService.Cancel();
         var text = new StackPanel { Spacing = 6, Children = { _title, _step, _bar, _numbers } };
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 14 };
@@ -90,7 +90,7 @@ public sealed class JobPanel : Border
             _ => "rocket",
         };
         _title.Text = Texts.JobTitle(job);
-        _step.Text = "Bereite vor …";
+        _step.Text = T("Bereite vor …", "Preparing …");
         _numbers.Text = "";
         _bar.IsIndeterminate = true;
         _bar.Value = 0;
@@ -111,10 +111,10 @@ public sealed class JobPanel : Border
         var parts = new List<string>();
         if (progress.Total > 0)
         {
-            parts.Add(progress.Fraction.ToString("P0", System.Globalization.CultureInfo.GetCultureInfo("de-DE")));
+            parts.Add(progress.Fraction.ToString("P0", Culture));
             if (progress.Phase is not JobPhase.Splitting and not JobPhase.Applying)
             {
-                parts.Add($"{Ui.FormatSize(progress.Done)} von {Ui.FormatSize(progress.Total)}");
+                parts.Add(F("{0} von {1}", "{0} of {1}", Ui.FormatSize(progress.Done), Ui.FormatSize(progress.Total)));
             }
         }
 
@@ -125,7 +125,7 @@ public sealed class JobPanel : Border
 
         if (progress.Remaining is { } left && left.TotalSeconds >= 1)
         {
-            parts.Add($"noch {Ui.FormatDuration(left)}");
+            parts.Add(F("noch {0}", "{0} left", Ui.FormatDuration(left)));
         }
 
         _numbers.Text = string.Join(" · ", parts);

@@ -13,6 +13,8 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        args = MatDesktop.MatRestart.WaitForPrevious(args);
+
         // The elevated worker (started by the app with administrator rights to write or read a drive): no window, one job, then it ends.
         if (args.Length == 2 && args[0] == ThixFlash.Core.Imaging.WorkerHost.Argument)
         {

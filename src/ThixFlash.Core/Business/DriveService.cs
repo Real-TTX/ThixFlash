@@ -137,10 +137,10 @@ public static class DriveService
     /// <summary>Ejects a drive so it can be pulled out (Windows: "Auswerfen" of Explorer for its volumes; macOS: diskutil eject).</summary>
     public static async Task EjectAsync(string id)
     {
-        var drive = Find(id) ?? throw new BusinessException("Das Laufwerk ist nicht mehr da.");
+        var drive = Find(id) ?? throw new BusinessException(T("Das Laufwerk ist nicht mehr da.", "The drive is no longer there."));
         if (!AccessGuard.IsPortable(drive) || drive.IsFile)
         {
-            throw new BusinessException("Dieses Laufwerk wirft ThixFlash nicht aus.");
+            throw new BusinessException(T("Dieses Laufwerk wirft ThixFlash nicht aus.", "ThixFlash does not eject this drive."));
         }
 
         ProcessResult result;
@@ -149,7 +149,8 @@ public static class DriveService
             var letters = drive.Volumes.Select(volume => volume.MountPoint).Where(point => point.Length == 2 && point[1] == ':').ToList();
             if (letters.Count == 0)
             {
-                throw new BusinessException("Das Laufwerk hat keinen Laufwerksbuchstaben – Windows kann es nicht auswerfen. Es kann einfach abgezogen werden.");
+                throw new BusinessException(T("Das Laufwerk hat keinen Laufwerksbuchstaben – Windows kann es nicht auswerfen. Es kann einfach abgezogen werden.",
+                    "The drive has no drive letter – Windows cannot eject it. You can simply unplug it."));
             }
 
             var script = string.Join("; ", letters.Select(letter => $"(New-Object -ComObject Shell.Application).Namespace(17).ParseName('{letter}').InvokeVerb('Eject')"));
@@ -162,7 +163,7 @@ public static class DriveService
 
         if (!result.Succeeded)
         {
-            throw new BusinessException($"Das Auswerfen hat nicht geklappt: {result.Message}");
+            throw new BusinessException(F("Das Auswerfen hat nicht geklappt: {0}", "Ejecting did not work: {0}", result.Message));
         }
 
         await Task.Delay(800);

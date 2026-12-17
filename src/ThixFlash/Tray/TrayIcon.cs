@@ -121,15 +121,15 @@ internal sealed class TrayIcon : IDisposable
         if (FlashService.Current is { } job)
         {
             var progress = FlashService.LastProgress;
-            _menu.TooltipText = $"{Texts.JobTitle(job)}: {(progress is { Total: > 0 } ? $"{progress.Fraction:P0} – " : "")}{progress?.Message ?? "Bereite vor …"}";
+            _menu.TooltipText = $"{Texts.JobTitle(job)}: {(progress is { Total: > 0 } ? $"{progress.Fraction:P0} – " : "")}{progress?.Message ?? T("Bereite vor …", "Preparing …")}";
         }
         else
         {
             _menu.TooltipText = drives.Count switch
             {
-                0 => "Bereit – kein Stick und keine Karte eingesteckt",
-                1 => $"Bereit – {drives[0].Name} ({Ui.FormatSize(drives[0].Size)})",
-                _ => $"Bereit – {drives.Count} Laufwerke eingesteckt",
+                0 => T("Bereit – kein Stick und keine Karte eingesteckt", "Ready – no stick and no card plugged in"),
+                1 => F("Bereit – {0} ({1})", "Ready – {0} ({1})", drives[0].Name, Ui.FormatSize(drives[0].Size)),
+                _ => F("Bereit – {0} Laufwerke eingesteckt", "Ready – {0} drives plugged in", drives.Count),
             };
         }
 
@@ -138,7 +138,7 @@ internal sealed class TrayIcon : IDisposable
         if (FlashService.Current is { } running)
         {
             _menu.AddOwn($"{Texts.JobTitle(running)} …", () => _app.ShowMainWindow(window => window.ShowJob(running)));
-            _menu.AddOwn("Abbrechen", FlashService.Cancel);
+            _menu.AddOwn(T("Abbrechen", "Cancel"), FlashService.Cancel);
             _menu.AddOwnSeparator();
         }
 
@@ -154,8 +154,8 @@ internal sealed class TrayIcon : IDisposable
             _menu.AddOwnSeparator();
         }
 
-        _menu.AddOwn("Stick erstellen …", () => _app.ShowMainWindow(window => window.ShowWrite()), enabled: !FlashService.IsBusy);
-        _menu.AddOwn("Laufwerk sichern …", () => _app.ShowMainWindow(window => window.ShowBackups(newBackup: true)), enabled: !FlashService.IsBusy);
+        _menu.AddOwn(T("Stick erstellen …", "Create stick …"), () => _app.ShowMainWindow(window => window.ShowWrite()), enabled: !FlashService.IsBusy);
+        _menu.AddOwn(T("Laufwerk sichern …", "Back up drive …"), () => _app.ShowMainWindow(window => window.ShowBackups(newBackup: true)), enabled: !FlashService.IsBusy);
     }
 
     private static string Short(string title) => title.Length <= 36 ? title : title[..35] + "…";

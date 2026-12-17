@@ -17,19 +17,19 @@ namespace ThixFlash.Pages;
 /// </summary>
 public sealed class DrivesPage : UserControl, IFlashPage
 {
-    private static readonly string[] Filters = ["Alle", "USB-Sticks", "Speicherkarten", "Externe Festplatten"];
-    private static readonly string[] Sorts = ["Nach Nummer", "Nach Größe", "Nach Name"];
+    private static string[] Filters => [T("Alle", "All"), T("USB-Sticks", "USB sticks"), T("Speicherkarten", "Memory cards"), T("Externe Festplatten", "External disks")];
+    private static string[] Sorts => [T("Nach Nummer", "By number"), T("Nach Größe", "By size"), T("Nach Name", "By name")];
 
-    private readonly ListToolbar _toolbar = new("Laufwerke suchen", Filters, Sorts);
-    private readonly CheckBox _external = new() { Content = "Externe Festplatten anzeigen" };
+    private readonly ListToolbar _toolbar = new(T("Laufwerke suchen", "Search drives"), Filters, Sorts);
+    private readonly CheckBox _external = new() { Content = T("Externe Festplatten anzeigen", "Show external disks") };
     private readonly DataTable _table;
     private readonly InfoBar _message = new();
     private readonly TextBlock _count = new();
     private readonly TextBlock _hint = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
-    private readonly Button _writeButton = PageLayout.Primary("rocket", "Stick erstellen");
-    private readonly Button _backupButton = PageLayout.Button("archive", "Sichern");
-    private readonly Button _formatButton = PageLayout.Button("broom", "Formatieren");
-    private readonly Button _ejectButton = PageLayout.Button("upload", "Auswerfen");
+    private readonly Button _writeButton = PageLayout.Primary("rocket", T("Stick erstellen", "Create stick"));
+    private readonly Button _backupButton = PageLayout.Button("archive", T("Sichern", "Back up"));
+    private readonly Button _formatButton = PageLayout.Button("broom", T("Formatieren", "Format"));
+    private readonly Button _ejectButton = PageLayout.Button("upload", T("Auswerfen", "Eject"));
     private readonly Control _listView;
     private readonly FormatForm _form = new();
     private IReadOnlyList<TargetDrive> _drives = [];
@@ -40,19 +40,19 @@ public sealed class DrivesPage : UserControl, IFlashPage
         this.Use(BackgroundProperty, "Mat.Surface");
         _table = new DataTable(
         [
-            new TableColumn("Laufwerk", new GridLength(3, GridUnitType.Star), row => DataTable.TwoLines(((TargetDrive)row).Name, ((TargetDrive)row).Id, Texts.DriveIcon((TargetDrive)row))),
-            new TableColumn("Art", new GridLength(150), row => DataTable.Badge(Texts.DriveKind((TargetDrive)row))),
-            new TableColumn("Größe", new GridLength(100), row => DataTable.Text(Ui.FormatSize(((TargetDrive)row).Size)), HorizontalAlignment.Right),
+            new TableColumn(T("Laufwerk", "Drive"), new GridLength(3, GridUnitType.Star), row => DataTable.TwoLines(((TargetDrive)row).Name, ((TargetDrive)row).Id, Texts.DriveIcon((TargetDrive)row))),
+            new TableColumn(T("Art", "Kind"), new GridLength(150), row => DataTable.Badge(Texts.DriveKind((TargetDrive)row))),
+            new TableColumn(T("Größe", "Size"), new GridLength(100), row => DataTable.Text(Ui.FormatSize(((TargetDrive)row).Size)), HorizontalAlignment.Right),
             new TableColumn("Volumes", new GridLength(2, GridUnitType.Star), row => DataTable.Text(VolumesText((TargetDrive)row), muted: true)),
-            new TableColumn("Anschluss", new GridLength(110), row => DataTable.Text(Texts.BusName(((TargetDrive)row).Bus), muted: true)),
-        ], "Laufwerke")
+            new TableColumn(T("Anschluss", "Connection"), new GridLength(110), row => DataTable.Text(Texts.BusName(((TargetDrive)row).Bus), muted: true)),
+        ], T("Laufwerke", "Drives"))
         {
             KeyOf = row => ((TargetDrive)row).Id,
             EmptyText = Texts.DriveHint(0),
         };
         _table.SelectionChanged += (_, _) => UpdateActions();
         _table.RowActivated += (_, row) => Window()?.ShowWrite(driveId: ((TargetDrive)row).Id);
-        AutomationProperties.SetName(_external, "Externe Festplatten anzeigen");
+        AutomationProperties.SetName(_external, T("Externe Festplatten anzeigen", "Show external disks"));
         _external.IsCheckedChanged += (_, _) =>
         {
             if (_filling)
@@ -155,7 +155,7 @@ public sealed class DrivesPage : UserControl, IFlashPage
         var list = shown.ToList();
         _table.EmptyText = Texts.DriveHint(DriveService.HiddenExternalDisks);
         _table.Items = list.Cast<object>().ToList();
-        _count.Text = Texts.Count(list.Count, "Laufwerk", "Laufwerke");
+        _count.Text = Texts.Count(list.Count, T("Laufwerk", "drive"), T("Laufwerke", "drives"));
         UpdateActions();
     }
 
@@ -192,7 +192,7 @@ public sealed class DrivesPage : UserControl, IFlashPage
             try
             {
                 await DriveService.EjectAsync(drive.Id);
-                _message.Show($"„{drive.Name}“ kann jetzt abgezogen werden.", InfoSeverity.Success);
+                _message.Show(F("„{0}“ kann jetzt abgezogen werden.", "“{0}” can be unplugged now.", drive.Name), InfoSeverity.Success);
             }
             catch (BusinessException exception)
             {
@@ -200,8 +200,9 @@ public sealed class DrivesPage : UserControl, IFlashPage
             }
         };
         var actions = new ActionBar { Children = { _writeButton, _backupButton, _formatButton, _ejectButton } };
-        return PageLayout.List("Laufwerke",
-            "USB-Sticks, Speicherkarten und – wenn eingeschaltet – externe Festplatten. Interne Festplatten und das System zeigt und beschreibt ThixFlash nie.",
+        return PageLayout.List(T("Laufwerke", "Drives"),
+            T("USB-Sticks, Speicherkarten und – wenn eingeschaltet – externe Festplatten. Interne Festplatten und das System zeigt und beschreibt ThixFlash nie.",
+                "USB sticks, memory cards and – when turned on – external disks. ThixFlash never shows or writes internal disks and the system."),
             _toolbar, _message, _table, actions, _count);
     }
 
@@ -221,7 +222,7 @@ public sealed class DrivesPage : UserControl, IFlashPage
 
     private static string VolumesText(TargetDrive drive) =>
         drive.Volumes.Count == 0 ? "–" : string.Join(", ", drive.Volumes.Select(volume =>
-            string.Join(" ", new[] { volume.MountPoint, volume.Label.Length > 0 ? $"„{volume.Label}“" : "", volume.FileSystem }.Where(part => part.Length > 0))));
+            string.Join(" ", new[] { volume.MountPoint, volume.Label.Length > 0 ? F("„{0}“", "“{0}”", volume.Label) : "", volume.FileSystem }.Where(part => part.Length > 0))));
 }
 
 /// <summary>
@@ -236,18 +237,18 @@ public sealed class FormatForm : UserControl
     private readonly InfoBar _result = new();
     private readonly ComboBox _fileSystem = new() { MinWidth = 380 };
     private readonly ComboBox _scheme = new() { MinWidth = 380, ItemsSource = new[] { Texts.SchemeName(PartitionScheme.Gpt), Texts.SchemeName(PartitionScheme.Mbr) } };
-    private readonly TextBox _label = FormFields.TextBox("z. B. USB");
-    private readonly CheckBox _eject = FormFields.Check("Danach auswerfen");
+    private readonly TextBox _label = FormFields.TextBox(T("z. B. USB", "e.g. USB"));
+    private readonly CheckBox _eject = FormFields.Check(T("Danach auswerfen", "Eject afterwards"));
     private readonly JobPanel _job = new(JobKind.Format);
-    private readonly Button _start = PageLayout.Primary("broom", "Formatieren");
+    private readonly Button _start = PageLayout.Primary("broom", T("Formatieren", "Format"));
     private readonly ActionBar _actions;
     private TargetDrive? _drive;
 
     public FormatForm()
     {
         this.Use(BackgroundProperty, "Mat.Surface");
-        AutomationProperties.SetName(_fileSystem, "Dateisystem");
-        AutomationProperties.SetName(_label, "Name");
+        AutomationProperties.SetName(_fileSystem, T("Dateisystem", "File system"));
+        AutomationProperties.SetName(_label, T("Name", "Name"));
         var systems = new List<FormatFileSystem> { FormatFileSystem.Fat32, FormatFileSystem.ExFat };
         if (OperatingSystem.IsWindows())
         {
@@ -271,9 +272,9 @@ public sealed class FormatForm : UserControl
             }
         };
         var fields = FormFields.Column(
-            FormFields.Field("Dateisystem", _fileSystem, "FileSystem", "FAT32 liest jedes Gerät (Autoradio, Fernseher, Drucker), exFAT nimmt Dateien über 4 GB."),
-            FormFields.Field("Partitionsschema", _scheme, "Scheme"),
-            FormFields.Field("Name", _label, "Label", "Höchstens 11 Zeichen bei FAT32."),
+            FormFields.Field(T("Dateisystem", "File system"), _fileSystem, "FileSystem", T("FAT32 liest jedes Gerät (Autoradio, Fernseher, Drucker), exFAT nimmt Dateien über 4 GB.", "Every device reads FAT32 (car radio, TV, printer), exFAT takes files over 4 GB.")),
+            FormFields.Field(T("Partitionsschema", "Partition scheme"), _scheme, "Scheme"),
+            FormFields.Field(T("Name", "Name"), _label, "Label", T("Höchstens 11 Zeichen bei FAT32.", "At most 11 characters with FAT32.")),
             _eject);
         _actions = new ActionBar { Children = { _start, back } };
         _result.Margin = new Thickness(0);
@@ -296,8 +297,9 @@ public sealed class FormatForm : UserControl
         _message.Hide();
         _result.Hide();
         FormErrors.ShowError(this, null, "");
-        _title.Text = $"{drive.Name} formatieren";
-        _subtitle.Text = $"{Texts.DriveKind(drive)} · {Ui.FormatSize(drive.Size)}{(drive.MountPoints.Length > 0 ? " · " + drive.MountPoints : "")} – alles darauf wird gelöscht.";
+        _title.Text = F("{0} formatieren", "Format {0}", drive.Name);
+        _subtitle.Text = F("{0} – alles darauf wird gelöscht.", "{0} – everything on it is deleted.",
+            $"{Texts.DriveKind(drive)} · {Ui.FormatSize(drive.Size)}{(drive.MountPoints.Length > 0 ? " · " + drive.MountPoints : "")}");
         _fileSystem.SelectedIndex = drive.Size > 64L * 1024 * 1024 * 1024 ? 1 : 0;
         _scheme.SelectedIndex = (int)PartitionScheme.Mbr;
         _label.Text = "USB";
@@ -325,8 +327,8 @@ public sealed class FormatForm : UserControl
             return;
         }
 
-        if (!confirmed && !await ConfirmDialog.AskAsync(Ui.WindowOf(this), "Laufwerk formatieren?",
-                $"Alles auf „{drive.Name}“ ({Ui.FormatSize(drive.Size)}) wird gelöscht.", "Formatieren", isDestructive: true))
+        if (!confirmed && !await ConfirmDialog.AskAsync(Ui.WindowOf(this), T("Laufwerk formatieren?", "Format the drive?"),
+                F("Alles auf „{0}“ ({1}) wird gelöscht.", "Everything on “{0}” ({1}) is deleted.", drive.Name, Ui.FormatSize(drive.Size)), T("Formatieren", "Format"), isDestructive: true))
         {
             return;
         }

@@ -80,7 +80,7 @@ internal sealed unsafe class DeviceStream : Stream
         EnsureAligned(_position, buffer.Length);
         if (_position + buffer.Length > _length)
         {
-            throw new IOException("Das Image ist größer als das Laufwerk.");
+            throw new IOException(T("Das Image ist größer als das Laufwerk.", "The image is larger than the drive."));
         }
 
         var written = 0;

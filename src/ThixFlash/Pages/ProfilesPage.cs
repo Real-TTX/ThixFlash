@@ -16,17 +16,17 @@ namespace ThixFlash.Pages;
 /// </summary>
 public sealed class ProfilesPage : UserControl, IFlashPage
 {
-    private static readonly string[] Filters = ["Alle", "Windows", "Linux", "Raspberry Pi", "Mit eigenen Dateien"];
-    private static readonly string[] Sorts = ["Nach Name", "Zuletzt geändert"];
+    private static string[] Filters => [T("Alle", "All"), "Windows", "Linux", "Raspberry Pi", T("Mit eigenen Dateien", "With custom files")];
+    private static string[] Sorts => [T("Nach Name", "By name"), T("Zuletzt geändert", "Last changed")];
 
-    private readonly ListToolbar _toolbar = new("Profile suchen", Filters, Sorts);
+    private readonly ListToolbar _toolbar = new(T("Profile suchen", "Search profiles"), Filters, Sorts);
     private readonly DataTable _table;
     private readonly InfoBar _message = new();
     private readonly TextBlock _count = new();
-    private readonly Button _newButton = PageLayout.Primary("plus", "Neues Profil");
-    private readonly Button _useButton = PageLayout.Button("rocket", "Stick erstellen");
-    private readonly Button _editButton = PageLayout.Button("edit", "Bearbeiten");
-    private readonly Button _duplicateButton = PageLayout.Button("copy", "Duplizieren");
+    private readonly Button _newButton = PageLayout.Primary("plus", T("Neues Profil", "New profile"));
+    private readonly Button _useButton = PageLayout.Button("rocket", T("Stick erstellen", "Create stick"));
+    private readonly Button _editButton = PageLayout.Button("edit", T("Bearbeiten", "Edit"));
+    private readonly Button _duplicateButton = PageLayout.Button("copy", T("Duplizieren", "Duplicate"));
     private readonly Button _deleteButton = PageLayout.Delete();
     private readonly Control _listView;
     private readonly ProfileForm _form = new();
@@ -37,15 +37,16 @@ public sealed class ProfilesPage : UserControl, IFlashPage
         this.Use(BackgroundProperty, "Mat.Surface");
         _table = new DataTable(
         [
-            new TableColumn("Name", new GridLength(3, GridUnitType.Star), row => DataTable.TwoLines(((Profile)row).Name, ((Profile)row).Description, Texts.FlavorIcon(((Profile)row).Flavor))),
-            new TableColumn("Art", new GridLength(120), row => DataTable.Badge(Texts.ProfileKind((Profile)row))),
-            new TableColumn("Image", new GridLength(3, GridUnitType.Star), row => DataTable.Text(ImageText((Profile)row), muted: true)),
+            new TableColumn(T("Name", "Name"), new GridLength(3, GridUnitType.Star), row => DataTable.TwoLines(((Profile)row).Name, ((Profile)row).Description, Texts.FlavorIcon(((Profile)row).Flavor))),
+            new TableColumn(T("Art", "Kind"), new GridLength(120), row => DataTable.Badge(Texts.ProfileKind((Profile)row))),
+            new TableColumn(T("Image", "Image"), new GridLength(3, GridUnitType.Star), row => DataTable.Text(ImageText((Profile)row), muted: true)),
             new TableColumn("Cloud", new GridLength(150), row => DataTable.Text(Texts.CloudState(((Profile)row).SyncState), muted: true)),
-            new TableColumn("Geändert", new GridLength(130), row => DataTable.Text(Texts.Ago(((Profile)row).UpdateDate), muted: true)),
-        ], "Profile")
+            new TableColumn(T("Geändert", "Changed"), new GridLength(130), row => DataTable.Text(Texts.Ago(((Profile)row).UpdateDate), muted: true)),
+        ], T("Profile", "Profiles"))
         {
             KeyOf = row => ((Profile)row).Id,
-            EmptyText = "Noch keine Profile. Lege eines mit „Neues Profil“ an – oder speichere die Einstellungen von „Stick erstellen“ mit „Als Profil speichern“.",
+            EmptyText = T("Noch keine Profile. Lege eines mit „Neues Profil“ an – oder speichere die Einstellungen von „Stick erstellen“ mit „Als Profil speichern“.",
+                "No profiles yet. Create one with “New profile” – or save the settings of “Create stick” with “Save as profile”."),
         };
         _table.SelectionChanged += (_, _) => UpdateActions();
         _table.RowActivated += (_, row) => ShowForm((Profile)row);
@@ -146,7 +147,9 @@ public sealed class ProfilesPage : UserControl, IFlashPage
         };
         var list = shown.ToList();
         _table.Items = list.Cast<object>().ToList();
-        _count.Text = list.Count == _profiles.Count ? Texts.Count(_profiles.Count, "Profil", "Profile") : $"{list.Count} von {_profiles.Count} Profilen";
+        _count.Text = list.Count == _profiles.Count
+            ? Texts.Count(_profiles.Count, T("Profil", "profile"), T("Profile", "profiles"))
+            : F("{0} von {1} Profilen", "{0} of {1} profiles", list.Count, _profiles.Count);
         UpdateActions();
     }
 
@@ -179,7 +182,7 @@ public sealed class ProfilesPage : UserControl, IFlashPage
                 var copy = ProfileService.Duplicate(profile.Id);
                 Load();
                 _table.SelectedItem = _profiles.FirstOrDefault(other => other.Id == copy.Id);
-                _message.Show($"„{copy.Name}“ ist angelegt.", InfoSeverity.Success);
+                _message.Show(F("„{0}“ ist angelegt.", "“{0}” is created.", copy.Name), InfoSeverity.Success);
             }
             catch (BusinessException exception)
             {
@@ -188,8 +191,9 @@ public sealed class ProfilesPage : UserControl, IFlashPage
         };
         _deleteButton.Click += async (_, _) => await DeleteAsync();
         var actions = new ActionBar { Children = { _newButton, _useButton, _editButton, _duplicateButton, _deleteButton } };
-        return PageLayout.List("Profile",
-            "Ein Profil merkt sich einen Stick, wie du ihn immer machst: Image, Schreibweise, Windows-Optionen, Raspberry-Pi-Einrichtung und eigene Dateien – mit MatCloud auf allen Geräten.",
+        return PageLayout.List(T("Profile", "Profiles"),
+            T("Ein Profil merkt sich einen Stick, wie du ihn immer machst: Image, Schreibweise, Windows-Optionen, Raspberry-Pi-Einrichtung und eigene Dateien – mit MatCloud auf allen Geräten.",
+                "A profile remembers a stick the way you always make it: image, write mode, Windows options, Raspberry Pi setup and custom files – with MatCloud on all your devices."),
             _toolbar, _message, _table, actions, _count);
     }
 
@@ -220,8 +224,10 @@ public sealed class ProfilesPage : UserControl, IFlashPage
             return;
         }
 
-        if (!await ConfirmDialog.AskAsync(Ui.WindowOf(this), "Profil löschen?",
-                $"Das Profil „{profile.Name}“ wird gelöscht – auf allen Geräten der Cloud. Das Image und deine Dateien bleiben.", "Löschen", isDestructive: true))
+        if (!await ConfirmDialog.AskAsync(Ui.WindowOf(this), T("Profil löschen?", "Delete profile?"),
+                F("Das Profil „{0}“ wird gelöscht – auf allen Geräten der Cloud. Das Image und deine Dateien bleiben.",
+                    "The profile “{0}” is deleted – on every device of the cloud. The image and your files stay.", profile.Name),
+                T("Löschen", "Delete"), isDestructive: true))
         {
             return;
         }
@@ -229,7 +235,7 @@ public sealed class ProfilesPage : UserControl, IFlashPage
         try
         {
             ProfileService.Delete(profile.Id);
-            _message.Show($"Das Profil „{profile.Name}“ ist gelöscht.", InfoSeverity.Success);
+            _message.Show(F("Das Profil „{0}“ ist gelöscht.", "The profile “{0}” is deleted.", profile.Name), InfoSeverity.Success);
         }
         catch (BusinessException exception)
         {
@@ -243,5 +249,5 @@ public sealed class ProfilesPage : UserControl, IFlashPage
     private static string ImageText(Profile profile) =>
         profile.ImageName.Length == 0 ? "–"
         : profile.ImagePath.Length > 0 && File.Exists(profile.ImagePath) ? profile.ImageName
-        : $"{profile.ImageName} (nicht auf diesem Gerät)";
+        : F("{0} (nicht auf diesem Gerät)", "{0} (not on this device)", profile.ImageName);
 }

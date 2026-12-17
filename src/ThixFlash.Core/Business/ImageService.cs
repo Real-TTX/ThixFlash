@@ -20,7 +20,7 @@ public static class ImageService
     {
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
         {
-            throw new BusinessException("Die Datei gibt es nicht (mehr).", "Image");
+            throw new BusinessException(T("Die Datei gibt es nicht (mehr).", "The file does not exist (anymore)."), "Image");
         }
 
         try
@@ -28,7 +28,8 @@ public static class ImageService
             var info = ImageInspector.Inspect(path, CanWindowsToGo);
             if (info.Kind == ImageKind.Unknown)
             {
-                throw new BusinessException($"„{Path.GetFileName(path)}“ ist kein Image, das ThixFlash kennt (ISO, IMG – auch gepackt als .xz, .gz, .zip, .bz2, .zst).", "Image");
+                throw new BusinessException(F("„{0}“ ist kein Image, das ThixFlash kennt (ISO, IMG – auch gepackt als .xz, .gz, .zip, .bz2, .zst).",
+                    "“{0}” is not an image ThixFlash knows (ISO, IMG – also packed as .xz, .gz, .zip, .bz2, .zst).", Path.GetFileName(path)), "Image");
             }
 
             return info;
@@ -38,27 +39,34 @@ public static class ImageService
         {
             Log.Warning($"Image {Path.GetFileName(path)} could not be read: {exception.Message}");
             throw new BusinessException(exception is UnauthorizedAccessException
-                ? $"„{Path.GetFileName(path)}“ darf ThixFlash nicht lesen."
-                : $"„{Path.GetFileName(path)}“ ließ sich nicht lesen – ist die Datei vollständig? ({exception.Message})", "Image");
+                ? F("„{0}“ darf ThixFlash nicht lesen.", "ThixFlash is not allowed to read “{0}”.", Path.GetFileName(path))
+                : F("„{0}“ ließ sich nicht lesen – ist die Datei vollständig? ({1})", "“{0}” could not be read – is the file complete? ({1})", Path.GetFileName(path), exception.Message), "Image");
         }
     }
 
     /// <summary>The German words for how an image goes onto the drive.</summary>
     public static string ModeName(WriteMode mode) => mode switch
     {
-        WriteMode.Files => "Dateien kopieren (ISO-Modus)",
-        WriteMode.WindowsToGo => "Windows To Go (Windows startet vom Laufwerk)",
-        _ => "Abbild schreiben (DD-Modus)",
+        WriteMode.Files => T("Dateien kopieren (ISO-Modus)", "Copy files (ISO mode)"),
+        WriteMode.WindowsToGo => T("Windows To Go (Windows startet vom Laufwerk)", "Windows To Go (Windows starts from the drive)"),
+        _ => T("Abbild schreiben (DD-Modus)", "Write image (DD mode)"),
     };
 
     /// <summary>A short line about the mode for the person.</summary>
     public static string ModeHint(WriteMode mode, ImageInfo image) => mode switch
     {
-        WriteMode.Files when image.IsUnraid => "Wie mit Unraids USB Creator: die Dateien kommen auf FAT32 „UNRAID“ (MBR), der Stick startet per UEFI. Für einen PC, der nur mit BIOS startet, danach make_bootable auf dem Stick als Administrator ausführen.",
-        WriteMode.Files when image.IsWindows => "Die Dateien des ISO kommen auf eine FAT32-Partition; eine install.wim über 4 GB wird geteilt. Windows-Optionen und eigene Dateien sind möglich.",
-        WriteMode.Files => "Die Dateien des ISO kommen auf eine FAT32-Partition: startet per UEFI, eigene Dateien sind möglich, der Stick bleibt beschreibbar.",
-        WriteMode.WindowsToGo => "Windows wird auf das Laufwerk installiert und startet von dort – auf jedem PC. Braucht ein schnelles Laufwerk ab 32 GB.",
-        _ when image.Kind == ImageKind.Iso => "Das ISO wird Byte für Byte geschrieben – der sicherste Weg für Linux (UEFI und BIOS).",
-        _ => "Das Image wird Byte für Byte geschrieben, gepackte Images werden dabei entpackt.",
+        WriteMode.Files when image.IsUnraid => T("Wie mit Unraids USB Creator: die Dateien kommen auf FAT32 „UNRAID“ (MBR), der Stick startet per UEFI. Für einen PC, der nur mit BIOS startet, danach make_bootable auf dem Stick als Administrator ausführen.",
+            "As with Unraid’s USB Creator: the files go onto FAT32 “UNRAID” (MBR), the stick starts via UEFI. For a PC that only starts with BIOS, run make_bootable on the stick as administrator afterwards."),
+        WriteMode.Files when image.IsWindows => T("Die Dateien des ISO kommen auf eine FAT32-Partition; eine install.wim über 4 GB wird geteilt. Windows-Optionen und eigene Dateien sind möglich.",
+            "The files of the ISO go onto a FAT32 partition; an install.wim over 4 GB is split. Windows options and custom files are possible."),
+        WriteMode.Files => T("Die Dateien des ISO kommen auf eine FAT32-Partition: startet per UEFI, eigene Dateien sind möglich, der Stick bleibt beschreibbar.",
+            "The files of the ISO go onto a FAT32 partition: starts via UEFI, custom files are possible, the stick stays writable."),
+        WriteMode.WindowsToGo => T("Windows wird auf das Laufwerk installiert und startet von dort – auf jedem PC. Braucht ein schnelles Laufwerk ab 32 GB.",
+            "Windows is installed onto the drive and starts from there – on any PC. Needs a fast drive of 32 GB or more."),
+        _ when image.NeedsWholeIso => T("Das ISO wird Byte für Byte geschrieben – anders startet der Installer nicht: er sucht sein ISO auf dem ganzen Laufwerk, kopierte Dateien findet er nicht.",
+            "The ISO is written byte for byte – the installer does not start otherwise: it looks for its ISO on the whole drive and does not find copied files."),
+        _ when image.Kind == ImageKind.Iso => T("Das ISO wird Byte für Byte geschrieben – der sicherste Weg für Linux (UEFI und BIOS).",
+            "The ISO is written byte for byte – the safest way for Linux (UEFI and BIOS)."),
+        _ => T("Das Image wird Byte für Byte geschrieben, gepackte Images werden dabei entpackt.", "The image is written byte for byte; packed images are unpacked along the way."),
     };
 }

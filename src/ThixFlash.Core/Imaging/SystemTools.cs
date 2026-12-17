@@ -36,7 +36,7 @@ internal static class SystemFormatter
         {
             if (fileSystem == FormatFileSystem.Ntfs)
             {
-                throw new NotSupportedException("NTFS kann macOS nicht anlegen – wähle exFAT oder FAT32.");
+                throw new NotSupportedException(T("NTFS kann macOS nicht anlegen – wähle exFAT oder FAT32.", "macOS cannot create NTFS – choose exFAT or FAT32."));
             }
 
             MacDisks.EraseDisk(target.Id, "ExFAT", label, scheme == PartitionScheme.Gpt ? "GPT" : "MBR");
@@ -44,7 +44,7 @@ internal static class SystemFormatter
             return;
         }
 
-        throw new NotSupportedException($"{FlashEngine.FileSystemName(fileSystem)} gibt es auf diesem System nicht – wähle FAT32.");
+        throw new NotSupportedException(F("{0} gibt es auf diesem System nicht – wähle FAT32.", "{0} is not available on this system – choose FAT32.", FlashEngine.FileSystemName(fileSystem)));
     }
 }
 
@@ -62,7 +62,7 @@ internal static class Diskpart
             log($"diskpart: exit {result.ExitCode}");
             if (!result.Succeeded)
             {
-                throw new IOException($"diskpart ist fehlgeschlagen: {LastLines(result.Output)}");
+                throw new IOException(F("diskpart ist fehlgeschlagen: {0}", "diskpart failed: {0}", LastLines(result.Output)));
             }
 
             return result.Output;
@@ -87,7 +87,8 @@ internal static class BiosBoot
     {
         if (!OperatingSystem.IsWindows() || !WindowsDisks.IsDevice(job.DriveId) || !iso.FileExists(@"boot\bootsect.exe"))
         {
-            return " Den Bootsektor für alte BIOS-Rechner schreibt ThixFlash nur unter Windows und nur für Windows-Images; der Stick startet per UEFI.";
+            return T(" Den Bootsektor für alte BIOS-Rechner schreibt ThixFlash nur unter Windows und nur für Windows-Images; der Stick startet per UEFI.",
+                " ThixFlash writes the boot sector for old BIOS computers only on Windows and only for Windows images; the stick starts via UEFI.");
         }
 
         return InstallOnWindows(job, iso, temp, log);
@@ -117,12 +118,14 @@ internal static class BiosBoot
 
         if (letter is null)
         {
-            return " Der BIOS-Bootsektor fehlt: Windows hat dem Stick keinen Laufwerksbuchstaben gegeben.";
+            return T(" Der BIOS-Bootsektor fehlt: Windows hat dem Stick keinen Laufwerksbuchstaben gegeben.", " The BIOS boot sector is missing: Windows did not give the stick a drive letter.");
         }
 
         var result = ProcessRunner.Run(bootsect, ["/nt60", letter, "/force", "/mbr"], TimeSpan.FromMinutes(2));
         log($"bootsect {letter}: exit {result.ExitCode}");
-        return result.Succeeded ? " Der Stick startet auch auf alten BIOS-Rechnern." : $" Der BIOS-Bootsektor ließ sich nicht schreiben ({result.Message}).";
+        return result.Succeeded
+            ? T(" Der Stick startet auch auf alten BIOS-Rechnern.", " The stick also starts on old BIOS computers.")
+            : F(" Der BIOS-Bootsektor ließ sich nicht schreiben ({0}).", " The BIOS boot sector could not be written ({0}).", result.Message);
     }
 }
 
@@ -137,7 +140,7 @@ internal static partial class WindowsToGo
     {
         if (!OperatingSystem.IsWindows() || !WindowsDisks.IsDevice(job.DriveId))
         {
-            return JobResult.Failed("Windows To Go gibt es nur unter Windows.");
+            return JobResult.Failed(T("Windows To Go gibt es nur unter Windows.", "Windows To Go is only available on Windows."));
         }
 
         return RunOnWindows(job, progress, log, cancellationToken);
@@ -150,11 +153,11 @@ internal static partial class WindowsToGo
         var free = FreeLetters().Take(2).ToList();
         if (free.Count < 2)
         {
-            return JobResult.Failed("Es sind keine zwei Laufwerksbuchstaben frei.");
+            return JobResult.Failed(T("Es sind keine zwei Laufwerksbuchstaben frei.", "There are not two free drive letters."));
         }
 
         var (system, windows) = (free[0], free[1]);
-        progress.Report(new JobProgress(JobPhase.Partitioning, 0, 0, 0, "Partitionen werden angelegt …"));
+        progress.Report(new JobProgress(JobPhase.Partitioning, 0, 0, 0, T("Partitionen werden angelegt …", "Creating the partitions …")));
         var gpt = job.Scheme == PartitionScheme.Gpt;
         Diskpart.Run(
         [
@@ -171,13 +174,13 @@ internal static partial class WindowsToGo
         ], log);
         cancellationToken.ThrowIfCancellationRequested();
 
-        progress.Report(new JobProgress(JobPhase.Preparing, 0, 0, 0, "ISO wird eingebunden …"));
+        progress.Report(new JobProgress(JobPhase.Preparing, 0, 0, 0, T("ISO wird eingebunden …", "Mounting the ISO …")));
         var mounted = Mount(job.ImagePath);
         try
         {
             var image = new[] { "install.wim", "install.esd" }.Select(name => $@"{mounted}:\sources\{name}").FirstOrDefault(File.Exists)
-                        ?? throw new IOException("Im ISO ist keine install.wim oder install.esd.");
-            var meter = new ProgressMeter(progress, JobPhase.Applying, 1000, "Windows wird installiert (das dauert) …");
+                        ?? throw new IOException(T("Im ISO ist keine install.wim oder install.esd.", "The ISO contains no install.wim or install.esd."));
+            var meter = new ProgressMeter(progress, JobPhase.Applying, 1000, T("Windows wird installiert (das dauert) …", "Installing Windows (this takes a while) …"));
             var dism = Path.Combine(Environment.SystemDirectory, "dism.exe");
             var apply = ProcessRunner.RunAsync(dism, ["/Apply-Image", $"/ImageFile:{image}", $"/Index:{job.WindowsEdition}", $@"/ApplyDir:{windows}:\", "/English"],
                 line =>
@@ -191,16 +194,16 @@ internal static partial class WindowsToGo
             cancellationToken.ThrowIfCancellationRequested();
             if (!apply.Succeeded)
             {
-                return JobResult.Failed($"DISM konnte Windows nicht aufspielen: {apply.Message}");
+                return JobResult.Failed(F("DISM konnte Windows nicht aufspielen: {0}", "DISM could not apply Windows: {0}", apply.Message));
             }
 
-            progress.Report(new JobProgress(JobPhase.Customizing, 0, 0, 0, "Start wird eingerichtet …"));
+            progress.Report(new JobProgress(JobPhase.Customizing, 0, 0, 0, T("Start wird eingerichtet …", "Making the drive bootable …")));
             var bcdboot = Path.Combine($@"{windows}:\Windows\System32", "bcdboot.exe");
             var boot = ProcessRunner.Run(File.Exists(bcdboot) ? bcdboot : Path.Combine(Environment.SystemDirectory, "bcdboot.exe"),
                 [$@"{windows}:\Windows", "/s", $"{system}:", "/f", "ALL"], TimeSpan.FromMinutes(5));
             if (!boot.Succeeded)
             {
-                return JobResult.Failed($"bcdboot ist fehlgeschlagen: {boot.Message}");
+                return JobResult.Failed(F("bcdboot ist fehlgeschlagen: {0}", "bcdboot failed: {0}", boot.Message));
             }
 
             // the internal disks of the computer it starts on stay offline (no accidental changes to them)
@@ -217,7 +220,8 @@ internal static partial class WindowsToGo
             }
 
             ProcessRunner.Run(Path.Combine(Environment.SystemDirectory, "mountvol.exe"), [$"{system}:", "/D"], TimeSpan.FromSeconds(30));
-            return new JobResult { Success = true, Message = $"Windows To Go ist eingerichtet. Starte den Computer vom Laufwerk („{job.DriveName}“)." };
+            return new JobResult { Success = true, Message = F("Windows To Go ist eingerichtet. Starte den Computer vom Laufwerk („{0}“).",
+                "Windows To Go is set up. Start the computer from the drive (“{0}”).", job.DriveName) };
         }
         finally
         {
@@ -257,7 +261,7 @@ internal static partial class WindowsToGo
         var script = $"$d = Mount-DiskImage -ImagePath '{iso.Replace("'", "''", StringComparison.Ordinal)}' -PassThru; ($d | Get-Volume).DriveLetter";
         var result = ProcessRunner.Run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], TimeSpan.FromMinutes(2));
         var letter = result.Output.Trim().FirstOrDefault(char.IsLetter);
-        return result.Succeeded && letter != default ? letter : throw new IOException($"Das ISO ließ sich nicht einbinden: {result.Message}");
+        return result.Succeeded && letter != default ? letter : throw new IOException(F("Das ISO ließ sich nicht einbinden: {0}", "The ISO could not be mounted: {0}", result.Message));
     }
 
     private static void Dismount(string iso) =>

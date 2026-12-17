@@ -112,14 +112,14 @@ public static class SettingsService
     {
         if (!Enum.IsDefined(settings.Theme) || !Enum.IsDefined(settings.DefaultScheme) || !Enum.IsDefined(settings.DefaultBackupFormat))
         {
-            throw new BusinessException("Diese Auswahl gibt es nicht.");
+            throw new BusinessException(T("Diese Auswahl gibt es nicht.", "This choice does not exist."));
         }
 
         foreach (var (folder, field) in new[] { (settings.DownloadFolder, nameof(AppSettings.DownloadFolder)), (settings.BackupFolder, nameof(AppSettings.BackupFolder)) })
         {
             if (folder.Length > 0 && !Path.IsPathFullyQualified(folder))
             {
-                throw new BusinessException("Bitte einen vollständigen Ordnerpfad angeben.", field);
+                throw new BusinessException(T("Bitte einen vollständigen Ordnerpfad angeben.", "Please enter a complete folder path."), field);
             }
         }
     }

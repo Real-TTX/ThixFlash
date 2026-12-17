@@ -23,8 +23,8 @@ public sealed class CatalogDialog : MatWindow
     private readonly List<CatalogSection> _sections = [];
     private readonly Dictionary<string, CatalogList> _lists = [];
     private readonly InfoBar _message = new();
-    private readonly Button _choose = PageLayout.Primary("download", "Herunterladen und wählen");
-    private readonly Button _back = PageLayout.Button("back", "Zurück");
+    private readonly Button _choose = PageLayout.Primary("download", T("Herunterladen und wählen", "Download and choose"));
+    private readonly Button _back = PageLayout.Button("back", T("Zurück", "Back"));
     private readonly ComboBox _version = new() { MinWidth = 300, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _versionDetails = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
     private readonly Grid _versionRow = new() { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*"), ColumnSpacing = 12, Margin = new Thickness(0, 12, 0, 0), IsVisible = false };
@@ -34,7 +34,7 @@ public sealed class CatalogDialog : MatWindow
 
     internal CatalogDialog()
     {
-        Title = "Images herunterladen";
+        Title = T("Images herunterladen", "Download images");
         Width = 780;
         Height = 700;
         MinWidth = 580;
@@ -53,26 +53,28 @@ public sealed class CatalogDialog : MatWindow
         };
         _choose.Click += (_, _) => Take();
         _back.Click += (_, _) => GoUp();
-        var close = new Button { Content = new IconLabel { Icon = "x", Text = "Abbrechen" }, IsCancel = true };
+        var close = new Button { Content = new IconLabel { Icon = "x", Text = T("Abbrechen", "Cancel") }, IsCancel = true };
         close.Click += (_, _) => Close();
 
-        AutomationProperties.SetName(_version, "Version");
+        AutomationProperties.SetName(_version, T("Version", "Version"));
         _version.SelectionChanged += (_, _) =>
         {
             ShowVersionDetails();
             UpdateButtons();
         };
         _versionDetails.Themed("MatText.Muted");
-        var versionLabel = new TextBlock { Text = "Version", FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        var versionLabel = new TextBlock { Text = T("Version", "Version"), FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
         Grid.SetColumn(_version, 1);
         Grid.SetColumn(_versionDetails, 2);
         _versionRow.Children.AddRange([versionLabel, _version, _versionDetails]);
 
-        var heading = new TextBlock { Text = "Images herunterladen", FontSize = MatTokens.Type.FsLg, FontWeight = FontWeight.SemiBold };
+        var heading = new TextBlock { Text = T("Images herunterladen", "Download images"), FontSize = MatTokens.Type.FsLg, FontWeight = FontWeight.SemiBold };
         var intro = new TextBlock
         {
-            Text = "Immer die neuesten Versionen, direkt von den Projekten: ThixFlash lädt sie in deinen Download-Ordner und prüft ihre Prüfsumme. "
+            Text = T("Immer die neuesten Versionen, direkt von den Projekten: ThixFlash lädt sie in deinen Download-Ordner und prüft ihre Prüfsumme. "
                 + "Windows lädst du auf der Seite von Microsoft im Browser herunter – ThixFlash nimmt das ISO, sobald es im Download-Ordner liegt.",
+                "Always the latest versions, straight from the projects: ThixFlash downloads them into your download folder and checks their checksum. "
+                + "You download Windows on Microsoft’s page in the browser – ThixFlash takes the ISO as soon as it is in the download folder."),
             TextWrapping = TextWrapping.Wrap,
         }.Themed("MatText.Muted");
         var top = new StackPanel { Spacing = 6, Margin = new Thickness(0, 0, 0, 8), Children = { heading, intro, _message } };
@@ -124,7 +126,7 @@ public sealed class CatalogDialog : MatWindow
     {
         if (_sections.Count == 0)
         {
-            _message.Show("Der Katalog wird geladen …", InfoSeverity.Info);
+            _message.Show(T("Der Katalog wird geladen …", "Loading the catalog …"), InfoSeverity.Info);
             try
             {
                 _sections.AddRange(await CatalogService.LoadSectionsAsync());
@@ -198,7 +200,7 @@ public sealed class CatalogDialog : MatWindow
             return;
         }
 
-        _message.Show($"{folder.Name} wird geladen …", InfoSeverity.Info);
+        _message.Show(F("{0} wird geladen …", "Loading {0} …", folder.Name), InfoSeverity.Info);
         try
         {
             var entries = await CatalogService.LoadFolderAsync(folder);
@@ -237,7 +239,7 @@ public sealed class CatalogDialog : MatWindow
         var resolving = _resolving = new CancellationTokenSource();
         _version.ItemsSource = null;
         _version.IsEnabled = false;
-        _versionDetails.Text = "Die Versionen werden gelesen …";
+        _versionDetails.Text = T("Die Versionen werden gelesen …", "Reading the versions …");
         UpdateButtons();
         try
         {
@@ -273,7 +275,7 @@ public sealed class CatalogDialog : MatWindow
 
     private void FillVersions(IReadOnlyList<CatalogEntry> versions)
     {
-        _version.ItemsSource = versions.Select(version => new ComboBoxItem { Content = version.IsNewest ? $"Neueste: {version.Version}" : version.Version, Tag = version }).ToList();
+        _version.ItemsSource = versions.Select(version => new ComboBoxItem { Content = version.IsNewest ? F("Neueste: {0}", "Latest: {0}", version.Version) : version.Version, Tag = version }).ToList();
         _version.SelectedIndex = versions.Count > 0 ? 0 : -1;
         _version.IsEnabled = versions.Count > 1;
         ShowVersionDetails();
@@ -292,7 +294,7 @@ public sealed class CatalogDialog : MatWindow
         {
             version.FileName,
             version.DownloadSize > 0 ? Ui.FormatSize(version.DownloadSize) : "",
-            version.HasChecksum ? "mit Prüfsumme" : "ohne Prüfsumme",
+            version.HasChecksum ? T("mit Prüfsumme", "with checksum") : T("ohne Prüfsumme", "without checksum"),
         }.Where(part => part.Length > 0));
     }
 
@@ -339,9 +341,9 @@ public sealed class CatalogDialog : MatWindow
         {
             (label.Icon, label.Text) = selected switch
             {
-                { IsFolder: true } => ("folder-open", "Öffnen"),
-                { IsBrowserDownload: true } => ("external", "Im Browser herunterladen"),
-                _ => ("download", "Herunterladen und wählen"),
+                { IsFolder: true } => ("folder-open", T("Öffnen", "Open")),
+                { IsBrowserDownload: true } => ("external", T("Im Browser herunterladen", "Download in the browser")),
+                _ => ("download", T("Herunterladen und wählen", "Download and choose")),
             };
         }
     }
@@ -464,7 +466,7 @@ public sealed class CatalogList : DockPanel
     {
         if (entry.IsFolder)
         {
-            return entry.Description.Length > 0 ? "" : "Ordner";
+            return entry.Description.Length > 0 ? "" : T("Ordner", "Folder");
         }
 
         var host = entry.IsBrowserDownload && Uri.TryCreate(entry.PageUrl, UriKind.Absolute, out var page) ? page.Host : "";
@@ -472,12 +474,12 @@ public sealed class CatalogList : DockPanel
         {
             entry.Architecture,
             entry.ReleaseDate,
-            entry.IsProduct ? entry.VersionCount > 1 ? $"die {entry.VersionCount} neuesten Versionen" : "die neueste Version" : "",
-            entry.DownloadSize > 0 ? $"Download {Ui.FormatSize(entry.DownloadSize)}" : "",
-            entry.ImageSize > 0 && entry.ImageSize != entry.DownloadSize ? $"entpackt {Ui.FormatSize(entry.ImageSize)}" : "",
-            host.Length > 0 ? $"im Browser auf {host}" : "",
-            !entry.IsProduct && entry.HasChecksum ? "mit Prüfsumme" : "",
-            entry.SupportsSetup ? "Einrichtung möglich" : "",
+            entry.IsProduct ? entry.VersionCount > 1 ? F("die {0} neuesten Versionen", "the {0} latest versions", entry.VersionCount) : T("die neueste Version", "the latest version") : "",
+            entry.DownloadSize > 0 ? F("Download {0}", "Download {0}", Ui.FormatSize(entry.DownloadSize)) : "",
+            entry.ImageSize > 0 && entry.ImageSize != entry.DownloadSize ? F("entpackt {0}", "unpacked {0}", Ui.FormatSize(entry.ImageSize)) : "",
+            host.Length > 0 ? F("im Browser auf {0}", "in the browser on {0}", host) : "",
+            !entry.IsProduct && entry.HasChecksum ? T("mit Prüfsumme", "with checksum") : "",
+            entry.SupportsSetup ? T("Einrichtung möglich", "Setup possible") : "",
         }.Where(part => part.Length > 0));
     }
 }

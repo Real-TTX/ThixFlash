@@ -12,6 +12,9 @@ public sealed record AppSettings
 {
     public ThemeChoice Theme { get; init; } = ThemeChoice.System;
 
+    /// <summary>The setting "Sprache": null = like the system, "de" or "en" (MatDesktop's MatLanguage; takes effect at the next start).</summary>
+    public string? Language { get; init; }
+
     // ---- Writing ----------------------------------------------------------------------------------------------------
 
     /// <summary>Read everything back after writing and compare (slower, but a broken stick shows at once).</summary>

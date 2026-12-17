@@ -53,7 +53,8 @@ public static class AccessPolicy
     {
         if (IsConfigurationLocked)
         {
-            throw new BusinessException("Die Einstellungen wurden von einem Administrator gesperrt (Richtlinie LockConfiguration).");
+            throw new BusinessException(T("Die Einstellungen wurden von einem Administrator gesperrt (Richtlinie LockConfiguration).",
+                "The settings have been locked by an administrator (policy LockConfiguration)."));
         }
     }
 
@@ -61,7 +62,8 @@ public static class AccessPolicy
     {
         if (IsCloudDisabled)
         {
-            throw new BusinessException("Die Cloud-Synchronisierung wurde von einem Administrator deaktiviert (Richtlinie DisableCloud).");
+            throw new BusinessException(T("Die Cloud-Synchronisierung wurde von einem Administrator deaktiviert (Richtlinie DisableCloud).",
+                "Cloud sync has been turned off by an administrator (policy DisableCloud)."));
         }
     }
 
@@ -69,7 +71,8 @@ public static class AccessPolicy
     {
         if (AreUpdatesDisabled)
         {
-            throw new BusinessException("Updates wurden von einem Administrator deaktiviert (Richtlinie DisableUpdates).");
+            throw new BusinessException(T("Updates wurden von einem Administrator deaktiviert (Richtlinie DisableUpdates).",
+                "Updates have been turned off by an administrator (policy DisableUpdates)."));
         }
     }
 
@@ -77,7 +80,8 @@ public static class AccessPolicy
     {
         if (IsWritingDisabled)
         {
-            throw new BusinessException("Das Beschreiben und Formatieren von Laufwerken wurde von einem Administrator gesperrt (Richtlinie DisableWriting).");
+            throw new BusinessException(T("Das Beschreiben und Formatieren von Laufwerken wurde von einem Administrator gesperrt (Richtlinie DisableWriting).",
+                "Writing to and formatting drives has been blocked by an administrator (policy DisableWriting)."));
         }
     }
 
@@ -85,7 +89,8 @@ public static class AccessPolicy
     {
         if (AreBackupsDisabled)
         {
-            throw new BusinessException("Sicherungen von Laufwerken wurden von einem Administrator gesperrt (Richtlinie DisableBackups).");
+            throw new BusinessException(T("Sicherungen von Laufwerken wurden von einem Administrator gesperrt (Richtlinie DisableBackups).",
+                "Backups of drives have been blocked by an administrator (policy DisableBackups)."));
         }
     }
 
@@ -93,7 +98,8 @@ public static class AccessPolicy
     {
         if (AreDownloadsDisabled)
         {
-            throw new BusinessException("Downloads aus dem Katalog wurden von einem Administrator gesperrt (Richtlinie DisableDownloads).");
+            throw new BusinessException(T("Downloads aus dem Katalog wurden von einem Administrator gesperrt (Richtlinie DisableDownloads).",
+                "Downloads from the catalog have been blocked by an administrator (policy DisableDownloads)."));
         }
     }
 

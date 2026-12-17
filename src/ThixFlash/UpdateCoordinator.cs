@@ -49,7 +49,7 @@ internal static class UpdateCoordinator
     {
         if (FlashService.IsBusy)
         {
-            throw new Core.Models.BusinessException("Während ein Auftrag läuft, wird nicht aktualisiert – bitte warten, bis er fertig ist.");
+            throw new Core.Models.BusinessException(T("Während ein Auftrag läuft, wird nicht aktualisiert – bitte warten, bis er fertig ist.", "ThixFlash does not update while a job is running – please wait until it is done."));
         }
 
         await UpdateService.DownloadAndStartInstallerAsync(manifest, progress, showWindowAfter: showWindow || App.Instance.IsMainWindowShown);

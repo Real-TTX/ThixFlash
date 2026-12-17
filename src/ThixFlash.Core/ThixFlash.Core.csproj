@@ -15,6 +15,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- the texts a person reads, in German and English (CoreLanguage: the language the program chose at its start) -->
+    <Using Include="ThixFlash.Core.Infrastructure.CoreLanguage" Static="true" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="ThixFlash.Tests" />
     <InternalsVisibleTo Include="ThixFlash" />
   </ItemGroup>

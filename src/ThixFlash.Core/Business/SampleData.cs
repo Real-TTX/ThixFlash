@@ -46,7 +46,7 @@ public static class SampleData
         },
     ];
 
-    /// <summary>Creates the sample files, profiles and history (once per data folder).</summary>
+    /// <summary>Creates the sample files, profiles and history (once per data folder). The names and messages follow the language of the program (the snapshots in English), the files are data.</summary>
     public static void Create()
     {
         Directory.CreateDirectory(Folder);
@@ -61,8 +61,8 @@ public static class SampleData
 
         ProfileService.Create(new ProfileInput
         {
-            Name = "Windows 11 ohne TPM-Prüfung",
-            Description = "Für ältere PCs: lokales Konto, keine Datenschutzfragen",
+            Name = T("Windows 11 ohne TPM-Prüfung", "Windows 11 without TPM check"),
+            Description = T("Für ältere PCs: lokales Konto, keine Datenschutzfragen", "For older PCs: local account, no privacy questions"),
             ImagePath = PathOf(WindowsIso),
             Mode = WriteMode.Files,
             Windows = new WindowsSetupOptions
@@ -72,8 +72,8 @@ public static class SampleData
         });
         ProfileService.Create(new ProfileInput
         {
-            Name = "Raspberry Pi – Wohnzimmer",
-            Description = "Raspberry Pi OS mit WLAN und SSH",
+            Name = T("Raspberry Pi – Wohnzimmer", "Raspberry Pi – Living room"),
+            Description = T("Raspberry Pi OS mit WLAN und SSH", "Raspberry Pi OS with Wi-Fi and SSH"),
             ImagePath = PathOf(PiImage),
             ImageUrl = "https://downloads.raspberrypi.com/raspios_arm64/images/",
             Mode = WriteMode.Raw,
@@ -84,8 +84,8 @@ public static class SampleData
         });
         ProfileService.Create(new ProfileInput
         {
-            Name = "Ubuntu Live mit Treibern",
-            Description = "ISO-Modus, damit der Ordner drivers mitkommt",
+            Name = T("Ubuntu Live mit Treibern", "Ubuntu Live with drivers"),
+            Description = T("ISO-Modus, damit der Ordner drivers mitkommt", "ISO mode, so the folder drivers comes along"),
             ImagePath = PathOf(LinuxIso),
             Mode = WriteMode.Files,
             EmbeddedFiles = [new InjectedFile { TargetPath = "drivers/README.txt", ContentBase64 = Convert.ToBase64String("Treiber für das WLAN des Laptops"u8.ToArray()) }],
@@ -95,19 +95,19 @@ public static class SampleData
         AddHistory(new HistoryEntry
         {
             CreateDate = now.AddDays(-3), UpdateDate = now.AddDays(-3), Kind = JobKind.Backup, DriveName = "Generic SD/MMC", DriveSize = 63_864_569_856,
-            ImagePath = PathOf("Wohnzimmer-Pi-2026-11-27.img.gz"), Success = true, Message = "Gesichert: 7,8 GB in Wohnzimmer-Pi-2026-11-27.img.gz.",
+            ImagePath = PathOf("Wohnzimmer-Pi-2026-11-27.img.gz"), Success = true, Message = T("Gesichert: 7,8 GB in Wohnzimmer-Pi-2026-11-27.img.gz.", "Backed up: 7.8 GB in Wohnzimmer-Pi-2026-11-27.img.gz."),
             Sha256 = "5e0c3d1a7f8b2c4e6a9d0b1c2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f", Bytes = 8_375_000_000, Seconds = 412, BackupFormat = BackupFormat.ImgGz,
         });
         AddHistory(new HistoryEntry
         {
             CreateDate = now.AddDays(-1), UpdateDate = now.AddDays(-1), Kind = JobKind.Write, Mode = WriteMode.Raw, DriveName = "SanDisk Ultra", DriveSize = 30_752_636_928,
-            ImagePath = PathOf(LinuxIso), Success = true, Message = "Geschrieben und geprüft.", Sha256 = "c2e0b0d7f6a4b3c9e8d1f0a2b4c6d8e0f1a3b5c7d9e0f2a4b6c8d0e1f3a5b7c9",
+            ImagePath = PathOf(LinuxIso), Success = true, Message = T("Geschrieben und geprüft.", "Written and verified."), Sha256 = "c2e0b0d7f6a4b3c9e8d1f0a2b4c6d8e0f1a3b5c7d9e0f2a4b6c8d0e1f3a5b7c9",
             Bytes = 6_114_656_256, Seconds = 248,
         });
         AddHistory(new HistoryEntry
         {
             CreateDate = now.AddHours(-2), UpdateDate = now.AddHours(-2), Kind = JobKind.Format, DriveName = "SanDisk Ultra", DriveSize = 30_752_636_928,
-            Success = true, Message = "Formatiert: FAT32 „SANDISK“.", Seconds = 3, FileSystem = FormatFileSystem.Fat32,
+            Success = true, Message = T("Formatiert: FAT32 „SANDISK“.", "Formatted: FAT32 “SANDISK”."), Seconds = 3, FileSystem = FormatFileSystem.Fat32,
         });
         File.WriteAllBytes(PathOf("Wohnzimmer-Pi-2026-11-27.img.gz"), [0x1F, 0x8B, 0x08, 0, 0, 0, 0, 0, 0, 0x03, 0x03, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     }

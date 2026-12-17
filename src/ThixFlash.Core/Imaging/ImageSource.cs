@@ -61,7 +61,7 @@ internal sealed class ImageSource : IDisposable
                     return new ImageSource(file, counter, new BufferedStream(new SharpCompress.Compressors.ZStandard.DecompressionStream(counter, 1 << 20, false, false), 1 << 20), null, compression, null, null);
                 case ImageCompression.Zip:
                     var zip = new ZipArchive(counter, ZipArchiveMode.Read, leaveOpen: true);
-                    var entry = ImageEntryOf(zip) ?? throw new InvalidDataException("Im ZIP-Archiv ist kein Image (.img, .iso, .raw, .bin).");
+                    var entry = ImageEntryOf(zip) ?? throw new InvalidDataException(T("Im ZIP-Archiv ist kein Image (.img, .iso, .raw, .bin).", "The zip archive contains no image (.img, .iso, .raw, .bin)."));
                     return new ImageSource(file, counter, entry.Open(), entry.Length, compression, zip, entry.FullName);
                 default:
                     return new ImageSource(file, counter, counter, file.Length, compression, null, null);

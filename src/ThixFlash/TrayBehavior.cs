@@ -15,15 +15,17 @@ namespace ThixFlash;
 internal static class TrayBehavior
 {
     /// <summary>The words of the option – the same in Einstellungen, the setup and MatLauncher's install dialog.</summary>
-    public const string Title = "Anwendung ins Tray minimieren";
+    public static string Title => T("Anwendung ins Tray minimieren", "Minimize to tray");
 
     /// <summary>The setting as it is stored.</summary>
     public static bool MinimizeToTray => SettingsService.Get().MinimizeToTray;
 
     /// <summary>What the option does on this system.</summary>
     public static string Description => OperatingSystem.IsMacOS()
-        ? "Beim Schließen läuft ThixFlash in der Menüleiste weiter, ohne Symbol im Dock – aus: Schließen beendet ThixFlash"
-        : "Beim Schließen läuft ThixFlash im Infobereich der Taskleiste weiter – aus: kein Symbol dort, Schließen beendet ThixFlash";
+        ? T("Beim Schließen läuft ThixFlash in der Menüleiste weiter, ohne Symbol im Dock – aus: Schließen beendet ThixFlash",
+            "When closed, ThixFlash keeps running in the menu bar, without an icon in the Dock – off: closing quits ThixFlash")
+        : T("Beim Schließen läuft ThixFlash im Infobereich der Taskleiste weiter – aus: kein Symbol dort, Schließen beendet ThixFlash",
+            "When closed, ThixFlash keeps running in the notification area of the taskbar – off: no icon there, closing quits ThixFlash");
 
     /// <summary>Shows or hides the tray icon as the setting says (at start and after every change in Einstellungen).</summary>
     public static void ApplyTrayIcon()

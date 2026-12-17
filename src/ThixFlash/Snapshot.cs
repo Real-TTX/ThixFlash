@@ -24,6 +24,9 @@ internal static class Snapshot
 {
     public const string Argument = "--snapshot";
 
+    /// <summary>"--language en": the English pictures (German without it).</summary>
+    public const string LanguageArgument = "--language";
+
     /// <summary>What every picture shows as version, channel and computer.</summary>
     public const string Version = "1.0.0";
 
@@ -61,16 +64,19 @@ internal static class Snapshot
         var index = Array.IndexOf(args, Argument);
         if (index + 1 >= args.Length || args[index + 1].StartsWith("--", StringComparison.Ordinal))
         {
-            Console.Error.WriteLine($"Usage: ThixFlash {Argument} <folder>");
+            Console.Error.WriteLine($"Usage: ThixFlash {Argument} <folder> [{LanguageArgument} de|en]");
             return 2;
         }
 
         var folder = Path.GetFullPath(args[index + 1]);
+        // the pictures are German (docs/images) unless "--language en" asks for the English ones, whatever the language of the machine
+        var language = Array.IndexOf(args, LanguageArgument) is var at and >= 0 && at + 1 < args.Length ? MatDesktop.MatLanguage.Normalize(args[at + 1]) ?? MatDesktop.MatLanguage.German : MatDesktop.MatLanguage.German;
         AppBuilder.Configure<App>()
             .UseSkia()
             .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
             .SetupWithoutStarting();
         AvaloniaSynchronizationContext.InstallIfNeeded();
+        App.ApplyLanguage(language);
 
         int exitCode;
         try
@@ -126,6 +132,8 @@ internal static class Snapshot
             {
                 BackupFolder = OperatingSystem.IsMacOS() ? "/Users/anna/Documents/ThixFlash" : @"C:\Users\Anna\Documents\ThixFlash",
                 DownloadFolder = OperatingSystem.IsMacOS() ? "/Users/anna/Downloads" : @"C:\Users\Anna\Downloads",
+                // the setting Language is the one the pictures are drawn in (the row shows it chosen, without "Restart now")
+                Language = MatDesktop.MatLanguage.Setting,
             });
             foreach (var theme in Themes)
             {
@@ -176,10 +184,10 @@ internal static class Snapshot
                 return;
             }
 
-            run.Progress.Report(new MatSetupReport($"Installiere ThixFlash nach {ProgramFolder}", MatSetupStepState.Done));
-            run.Progress.Report(new MatSetupReport("Programmdatei kopiert", MatSetupStepState.Done));
-            run.Progress.Report(new MatSetupReport("Startmenü-Eintrag angelegt", MatSetupStepState.Done));
-            run.Progress.Report(new MatSetupReport("Autostart bei der Windows-Anmeldung eingerichtet", MatSetupStepState.Running, 65));
+            run.Progress.Report(new MatSetupReport(F("Installiere ThixFlash nach {0}", "Installing ThixFlash to {0}", ProgramFolder), MatSetupStepState.Done));
+            run.Progress.Report(new MatSetupReport(T("Programmdatei kopiert", "Program file copied"), MatSetupStepState.Done));
+            run.Progress.Report(new MatSetupReport(T("Startmenü-Eintrag angelegt", "Start menu entry created"), MatSetupStepState.Done));
+            run.Progress.Report(new MatSetupReport(T("Autostart bei der Windows-Anmeldung eingerichtet", "Autostart at Windows sign-in set up"), MatSetupStepState.Running, 65));
             await hold.Task;
         });
         window.Show();
@@ -350,7 +358,7 @@ internal static class Snapshot
 
     private static void RenderToast(string folder, string theme, SnapshotReport report)
     {
-        var toast = MatNotification.Show("Stick fertig", "ubuntu-24.04.1-desktop-amd64.iso auf SanDisk Ultra: Geschrieben und geprüft.");
+        var toast = MatNotification.Show(T("Stick fertig", "Stick done"), T("ubuntu-24.04.1-desktop-amd64.iso auf SanDisk Ultra: Geschrieben und geprüft.", "ubuntu-24.04.1-desktop-amd64.iso on SanDisk Ultra: Written and verified."));
         Settle(toast);
         Save(toast, folder, $"toast-{theme}.png", report);
         toast.Close();

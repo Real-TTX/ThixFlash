@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
@@ -11,8 +12,12 @@ using ThixFlash.Core.Models;
 
 namespace ThixFlash.Core.Imaging;
 
-/// <summary>One line on the pipe between the app and the elevated worker (JSON).</summary>
-internal sealed record WorkerMessage(string Type, FlashJob? Job = null, JobProgress? Progress = null, JobResult? Result = null, string? Message = null)
+/// <summary>
+/// One line on the pipe between the app and the elevated worker (JSON). The job carries the cultures of the app (<see cref="UiCulture"/>, <see cref="Culture"/>): the worker
+/// is another process that did not read the setting Language, and its progress and result texts are shown by the app.
+/// </summary>
+internal sealed record WorkerMessage(string Type, FlashJob? Job = null, JobProgress? Progress = null, JobResult? Result = null, string? Message = null,
+    string? UiCulture = null, string? Culture = null)
 {
     public const string Hello = "hello";
     public const string StartJob = "job";
@@ -70,11 +75,13 @@ internal static class WorkerHost
 
         Send(new WorkerMessage(WorkerMessage.Hello));
         var first = reader.ReadLine();
-        var job = first is null ? null : JsonSerializer.Deserialize<WorkerMessage>(first, WorkerMessage.Json)?.Job;
-        if (job is null)
+        var start = first is null ? null : JsonSerializer.Deserialize<WorkerMessage>(first, WorkerMessage.Json);
+        if (start?.Job is not { } job)
         {
             return 2;
         }
+
+        SpeakLike(start);
 
         using var cancel = new CancellationTokenSource();
         var listener = new Thread(() =>
@@ -116,6 +123,27 @@ internal static class WorkerHost
 
         Send(new WorkerMessage(WorkerMessage.Done, Result: result));
         return result.Success ? 0 : 1;
+    }
+
+    /// <summary>The worker speaks the language the app chose (its texts reach the person through the app), not the one of the system.</summary>
+    private static void SpeakLike(WorkerMessage start)
+    {
+        try
+        {
+            if (start.UiCulture is { Length: > 0 } ui)
+            {
+                CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(ui);
+            }
+
+            if (start.Culture is { Length: > 0 } formats)
+            {
+                CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(formats);
+            }
+        }
+        catch (CultureNotFoundException)
+        {
+            // an unknown culture: the system's
+        }
     }
 }
 
@@ -164,7 +192,9 @@ internal static class Elevation
         var pipeName = OperatingSystem.IsWindows() ? $"thixflash-{Guid.NewGuid():N}" : Path.Combine("/tmp", $"thixflash-{Guid.NewGuid():N}");
         var options = PipeOptions.Asynchronous | (OperatingSystem.IsWindows() ? PipeOptions.CurrentUserOnly : PipeOptions.None);
         await using var server = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, options);
-        progress.Report(new JobProgress(JobPhase.Preparing, 0, 0, 0, OperatingSystem.IsMacOS() ? "Bitte das Passwort eingeben …" : "Bitte die Rückfrage von Windows bestätigen …"));
+        progress.Report(new JobProgress(JobPhase.Preparing, 0, 0, 0, OperatingSystem.IsMacOS()
+            ? T("Bitte das Passwort eingeben …", "Please enter your password …")
+            : T("Bitte die Rückfrage von Windows bestätigen …", "Please confirm the Windows prompt …")));
         Process? worker;
         try
         {
@@ -172,7 +202,7 @@ internal static class Elevation
         }
         catch (System.ComponentModel.Win32Exception exception) when (exception.NativeErrorCode == 1223)
         {
-            return new JobResult { Cancelled = true, Message = "Abgebrochen: ohne Administratorrechte kann ThixFlash das Laufwerk nicht beschreiben." };
+            return new JobResult { Cancelled = true, Message = CanceledWithoutRights };
         }
 
         using var waitForConnection = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -185,7 +215,7 @@ internal static class Elevation
             return new JobResult
             {
                 Cancelled = true,
-                Message = cancellationToken.IsCancellationRequested ? "Abgebrochen." : "Abgebrochen: ohne Administratorrechte kann ThixFlash das Laufwerk nicht beschreiben.",
+                Message = cancellationToken.IsCancellationRequested ? T("Abgebrochen.", "Canceled.") : CanceledWithoutRights,
             };
         }
 
@@ -194,10 +224,12 @@ internal static class Elevation
         var hello = await reader.ReadLineAsync(cancellationToken);
         if (hello is null)
         {
-            return JobResult.Failed("Der Hilfsprozess mit Administratorrechten hat sich nicht gemeldet.");
+            return JobResult.Failed(T("Der Hilfsprozess mit Administratorrechten hat sich nicht gemeldet.", "The elevated helper did not respond."));
         }
 
-        await writer.WriteLineAsync(JsonSerializer.Serialize(new WorkerMessage(WorkerMessage.StartJob, job), WorkerMessage.Json));
+        var uiCulture = (CultureInfo.DefaultThreadCurrentUICulture ?? CultureInfo.CurrentUICulture).Name;
+        var culture = (CultureInfo.DefaultThreadCurrentCulture ?? CultureInfo.CurrentCulture).Name;
+        await writer.WriteLineAsync(JsonSerializer.Serialize(new WorkerMessage(WorkerMessage.StartJob, job, UiCulture: uiCulture, Culture: culture), WorkerMessage.Json));
         await using var onCancel = cancellationToken.Register(() =>
         {
             try
@@ -225,8 +257,12 @@ internal static class Elevation
             }
         }
 
-        return JobResult.Failed("Der Hilfsprozess mit Administratorrechten wurde beendet, bevor der Auftrag fertig war.");
+        return JobResult.Failed(T("Der Hilfsprozess mit Administratorrechten wurde beendet, bevor der Auftrag fertig war.", "The elevated helper ended before the job was done."));
     }
+
+    /// <summary>The person did not give the administrator rights (UAC declined, password dialog closed or timed out).</summary>
+    private static string CanceledWithoutRights =>
+        T("Abgebrochen: ohne Administratorrechte kann ThixFlash das Laufwerk nicht beschreiben.", "Canceled: without administrator rights ThixFlash cannot write to the drive.");
 
     private static Process? StartWorker(string pipeName)
     {
@@ -242,7 +278,8 @@ internal static class Elevation
         }
 
         var command = $"{ShellQuote(program)} {WorkerHost.Argument} {ShellQuote(pipeName)} >/dev/null 2>&1";
-        var script = $"do shell script \"{AppleScriptEscape(command)}\" with prompt \"ThixFlash möchte ein Laufwerk beschreiben oder lesen.\" with administrator privileges";
+        var prompt = T("ThixFlash möchte ein Laufwerk beschreiben oder lesen.", "ThixFlash wants to write to or read a drive.");
+        var script = $"do shell script \"{AppleScriptEscape(command)}\" with prompt \"{AppleScriptEscape(prompt)}\" with administrator privileges";
         var macStart = new ProcessStartInfo("/usr/bin/osascript") { UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true };
         macStart.ArgumentList.Add("-e");
         macStart.ArgumentList.Add(script);

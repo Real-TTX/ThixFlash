@@ -69,7 +69,7 @@ internal sealed class BlockCacheStream : Stream
     {
         if (_position + count > _length)
         {
-            throw new IOException("Kein Platz mehr auf dem Laufwerk.");
+            throw new IOException(T("Kein Platz mehr auf dem Laufwerk.", "No space left on the drive."));
         }
 
         var done = 0;

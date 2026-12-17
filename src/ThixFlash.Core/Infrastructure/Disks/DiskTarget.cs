@@ -139,8 +139,8 @@ internal sealed class WindowsDiskTarget : DiskTarget
         {
             var error = System.Runtime.InteropServices.Marshal.GetLastWin32Error();
             throw new IOException(error == 5
-                ? "Kein Zugriff auf das Laufwerk – ThixFlash braucht dafür Administratorrechte."
-                : $"Das Laufwerk lässt sich nicht öffnen (Fehler {error}).");
+                ? T("Kein Zugriff auf das Laufwerk – ThixFlash braucht dafür Administratorrechte.", "No access to the drive – ThixFlash needs administrator rights for this.")
+                : F("Das Laufwerk lässt sich nicht öffnen (Fehler {0}).", "The drive cannot be opened (error {0}).", error));
         }
 
         if (WindowsNative.Query(handle, WindowsNative.IoctlDiskGetLengthInfo, 8) is { Length: 8 } length)
@@ -186,7 +186,7 @@ internal sealed class WindowsDiskTarget : DiskTarget
         using var handle = WindowsNative.OpenForQuery(_id);
         if (handle.IsInvalid)
         {
-            throw new IOException("Das Laufwerk ist nicht mehr da.");
+            throw new IOException(T("Das Laufwerk ist nicht mehr da.", "The drive is no longer there."));
         }
 
         if (WindowsNative.Query(handle, WindowsNative.IoctlDiskGetDriveGeometryEx, 256) is { Length: >= 32 } geometry)
@@ -208,7 +208,7 @@ internal sealed class MacDiskTarget : DiskTarget
     public MacDiskTarget(string id)
     {
         _id = id;
-        var drive = MacDisks.List().FirstOrDefault(candidate => candidate.Id == id) ?? throw new IOException("Das Laufwerk ist nicht mehr da.");
+        var drive = MacDisks.List().FirstOrDefault(candidate => candidate.Id == id) ?? throw new IOException(T("Das Laufwerk ist nicht mehr da.", "The drive is no longer there."));
         _length = drive.Size;
         _sectorSize = drive.SectorSize;
     }
