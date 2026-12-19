@@ -3,7 +3,7 @@ using ThixFlash.Core.Infrastructure;
 namespace ThixFlash.Core.Business;
 
 /// <summary>
-/// The secrets of this device (the passwords of Raspberry Pi setups in profiles): kept where only this user can read them (Windows DPAPI in
+/// The secrets of this device (the passwords of Raspberry Pi setups: of the profiles and of the last card): kept where only this user can read them (Windows DPAPI in
 /// settings.json, macOS Keychain) and never in a record, the cloud or a log.
 /// </summary>
 internal static class SecretService
@@ -12,6 +12,19 @@ internal static class SecretService
     {
         var protectedValue = TokenStore.Save(key, secret);
         SettingsService.UpdateSecrets(secrets => new Dictionary<string, string>(secrets) { [key] = protectedValue });
+    }
+
+    /// <summary>Saves a secret; an empty one is forgotten.</summary>
+    public static void SaveOrForget(string key, string secret)
+    {
+        if (secret.Length > 0)
+        {
+            Save(key, secret);
+        }
+        else
+        {
+            Forget(key);
+        }
     }
 
     public static string? Read(string key) =>

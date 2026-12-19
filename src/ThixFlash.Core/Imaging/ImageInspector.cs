@@ -16,8 +16,11 @@ namespace ThixFlash.Core.Imaging;
 /// </summary>
 internal static partial class ImageInspector
 {
-    /// <summary>A packed disk image: so much of its start is unpacked to look at its partition table and boot partition.</summary>
-    private const int PackedPrefix = 72 * 1024 * 1024;
+    /// <summary>
+    /// A packed disk image is unpacked as far as its partition table and the directory of its boot partition reach – with Raspberry Pi OS some 110 MB:
+    /// the directory goes on behind the first files. Never further than this.
+    /// </summary>
+    private const long MostToUnpack = 256L * 1024 * 1024;
 
     public static ImageInfo Inspect(string path, bool canWindowsToGo)
     {
@@ -266,22 +269,9 @@ internal static partial class ImageInspector
 
     private static ImageInfo InspectPackedDisk(string path, long fileSize, ImageSource source)
     {
-        // the start of the image: enough for the partition table and the boot partition of a Raspberry Pi system (from 4 MiB on)
-        var prefix = new MemoryStream();
-        var buffer = new byte[1 << 20];
-        while (prefix.Length < PackedPrefix)
-        {
-            var read = source.Content.Read(buffer, 0, buffer.Length);
-            if (read <= 0)
-            {
-                break;
-            }
-
-            prefix.Write(buffer, 0, read);
-        }
-
-        prefix.Position = 0;
-        if (IsIso(prefix))
+        var known = source.ContentLength ?? 0;
+        using var start = new UnpackingStream(source.Content, MostToUnpack) { ContentLength = known > 0 ? known : MostToUnpack };
+        if (IsIso(start))
         {
             // a packed ISO: written byte for byte (its files are not reachable without unpacking all of it)
             return new ImageInfo
@@ -299,24 +289,17 @@ internal static partial class ImageInspector
             };
         }
 
-        var known = source.ContentLength ?? (source.Compression == ImageCompression.None ? fileSize : 0);
-        return InspectDisk(path, fileSize, new PrefixStream(prefix, Math.Max(known, prefix.Length)), source.Compression, source.ContentLength, known);
+        // as long as the partitions say: the size of a packed image is often known only once all of it is unpacked
+        start.ContentLength = Math.Max(known, PartitionReader.EndOfLastPartition(start));
+        return InspectDisk(path, fileSize, start, source.Compression, source.ContentLength, known);
     }
 
     private static ImageInfo InspectDisk(string path, long fileSize, Stream disk, ImageCompression compression, long? contentSize, long requiredSize)
     {
         var partitions = PartitionReader.Read(disk);
         var fat = partitions.FirstOrDefault(partition => partition.IsFatLike && PartitionReader.HasFatAt(disk, partition.Start));
-        var isPi = false;
-        var title = PrettyName(path);
-        if (fat is not null)
-        {
-            (isPi, var piTitle) = LookForRaspberryPi(disk, fat);
-            if (piTitle is not null)
-            {
-                title = piTitle;
-            }
-        }
+        var (isPi, setup) = fat is null ? (false, PiSetupFormat.None) : LookForRaspberryPi(disk, fat);
+        var title = (isPi ? RaspberryPiBoot.TitleOf(Path.GetFileName(path)) : null) ?? PrettyName(path);
 
         var end = partitions.Where(partition => partition.Content != PartitionContent.Protective).Select(partition => partition.End).DefaultIfEmpty(0).Max();
         return new ImageInfo
@@ -329,6 +312,7 @@ internal static partial class ImageInspector
             Flavor = isPi ? ImageFlavor.RaspberryPi : partitions.Any(partition => partition.Content == PartitionContent.Linux) ? ImageFlavor.Linux : ImageFlavor.Other,
             Title = title,
             HasFatPartition = fat is not null,
+            PiSetup = setup,
             HasEfiBoot = partitions.Any(partition => partition.Content == PartitionContent.EfiSystem),
             Modes = [WriteMode.Raw],
             // a packed image of unknown size needs at least as much as its partitions reach
@@ -336,36 +320,17 @@ internal static partial class ImageInspector
         };
     }
 
-    /// <summary>A boot partition of a Raspberry Pi (config.txt with start*.elf or bootcode.bin or kernel*.img) and its name from issue.txt.</summary>
-    private static (bool IsPi, string? Title) LookForRaspberryPi(Stream disk, DiskPartition partition)
+    private static (bool IsPi, PiSetupFormat Setup) LookForRaspberryPi(Stream disk, DiskPartition partition)
     {
         try
         {
             using var fat = new FatFileSystem(new SubStream(disk, partition.Start, partition.Length), Ownership.None);
-            var names = fat.GetFiles("").Select(file => Path.GetFileName(file).ToLowerInvariant()).ToHashSet();
-            var isPi = names.Contains("config.txt") && (names.Contains("bootcode.bin") || names.Contains("start4.elf") || names.Contains("start.elf")
-                                                        || names.Any(name => name.StartsWith("kernel", StringComparison.Ordinal) && name.EndsWith(".img", StringComparison.Ordinal)));
-            if (!isPi)
-            {
-                return (false, null);
-            }
-
-            if (names.Contains("issue.txt"))
-            {
-                using var stream = fat.OpenFile("issue.txt", FileMode.Open, FileAccess.Read);
-                using var reader = new StreamReader(stream);
-                var issue = reader.ReadToEnd();
-                if (issue.Contains("Raspberry Pi reference", StringComparison.OrdinalIgnoreCase))
-                {
-                    return (true, "Raspberry Pi OS");
-                }
-            }
-
-            return (true, null);
+            return RaspberryPiBoot.Look(fat);
         }
         catch (Exception exception) when (exception is IOException or InvalidFileSystemException or ArgumentException or InvalidOperationException)
         {
-            return (false, null);
+            Infrastructure.Log.Warning($"The boot partition of the image could not be read: {exception.Message}");
+            return (false, PiSetupFormat.None);
         }
     }
 
@@ -394,10 +359,18 @@ internal static partial class ImageInspector
     private static partial Regex RawExtension();
 }
 
-/// <summary>The unpacked start of an image, as long as the whole image (beyond the start: zeros).</summary>
-internal sealed class PrefixStream(MemoryStream prefix, long length) : Stream
+/// <summary>
+/// The start of a packed image as a stream to seek in: unpacked when somebody reads there and kept, up to a limit (behind it, and behind the end of
+/// the content: zeros).
+/// </summary>
+internal sealed class UnpackingStream(Stream source, long limit) : Stream
 {
+    private readonly MemoryStream _unpacked = new();
+    private bool _isAtEnd;
     private long _position;
+
+    /// <summary>How long the whole image is (its partitions say it when the packed file does not).</summary>
+    public long ContentLength { get; set; }
 
     public override bool CanRead => true;
 
@@ -405,7 +378,7 @@ internal sealed class PrefixStream(MemoryStream prefix, long length) : Stream
 
     public override bool CanWrite => false;
 
-    public override long Length => length;
+    public override long Length => ContentLength;
 
     public override long Position
     {
@@ -415,16 +388,30 @@ internal sealed class PrefixStream(MemoryStream prefix, long length) : Stream
 
     public override int Read(byte[] buffer, int offset, int count)
     {
-        count = (int)Math.Min(count, Math.Max(0, length - _position));
-        var fromPrefix = (int)Math.Clamp(prefix.Length - _position, 0, count);
-        if (fromPrefix > 0)
+        count = (int)Math.Min(count, Math.Max(0, ContentLength - _position));
+        UnpackTo(_position + count);
+        var available = (int)Math.Clamp(_unpacked.Length - _position, 0, count);
+        if (available > 0)
         {
-            Array.Copy(prefix.GetBuffer(), _position, buffer, offset, fromPrefix);
+            Array.Copy(_unpacked.GetBuffer(), _position, buffer, offset, available);
         }
 
-        Array.Clear(buffer, offset + fromPrefix, count - fromPrefix);
+        Array.Clear(buffer, offset + available, count - available);
         _position += count;
         return count;
+    }
+
+    private void UnpackTo(long end)
+    {
+        end = Math.Min(end, limit);
+        var buffer = _unpacked.Length < end && !_isAtEnd ? new byte[1 << 20] : [];
+        while (_unpacked.Length < end && !_isAtEnd)
+        {
+            var read = source.Read(buffer, 0, buffer.Length);
+            _isAtEnd = read <= 0;
+            _unpacked.Seek(0, SeekOrigin.End);
+            _unpacked.Write(buffer, 0, Math.Max(0, read));
+        }
     }
 
     public override void Flush()
@@ -435,7 +422,7 @@ internal sealed class PrefixStream(MemoryStream prefix, long length) : Stream
     {
         SeekOrigin.Begin => offset,
         SeekOrigin.Current => _position + offset,
-        _ => length + offset,
+        _ => ContentLength + offset,
     };
 
     public override void SetLength(long value) => throw new NotSupportedException();

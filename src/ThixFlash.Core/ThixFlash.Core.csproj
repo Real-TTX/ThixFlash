@@ -29,16 +29,17 @@
     <EmbeddedResource Include="installer.json" LogicalName="installer.json" />
     <!-- "Images herunterladen": the catalog of the repository, built in as the copy for no network (the app reads the one of its branch on GitHub) -->
     <EmbeddedResource Include="..\..\catalog\images.json" LogicalName="catalog-images.json" />
+    <!-- The time zones a Raspberry Pi knows (tzdata), for the list of the setup -->
+    <EmbeddedResource Include="Business\timezones.txt" LogicalName="timezones.txt" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.15" />
-    <!-- File systems without mounting: ISO 9660 / UDF (reading ISOs), FAT (building sticks, the boot partition), ext (os-release of a Pi system), MBR/GPT -->
+    <!-- File systems without mounting: ISO 9660 / UDF (reading ISOs), FAT (building sticks, the boot partition), MBR/GPT -->
     <PackageReference Include="LTRData.DiscUtils.Fat" Version="1.0.91" />
     <PackageReference Include="LTRData.DiscUtils.Iso9660" Version="1.0.91" />
     <PackageReference Include="LTRData.DiscUtils.Udf" Version="1.0.91" />
-    <PackageReference Include="LTRData.DiscUtils.Ext" Version="1.0.91" />
     <!-- Packed images: xz, bzip2, zstd (gzip and zip come with .NET) -->
     <PackageReference Include="SharpCompress" Version="0.50.12" />
   </ItemGroup>

@@ -83,6 +83,28 @@ public sealed record WindowsSetupOptions
                            && !DisableDataCollection && !DisableBitLocker && !SkipLicenseQuestion;
 }
 
+/// <summary>How the Wi-Fi of a Raspberry Pi is protected.</summary>
+public enum PiWifiSecurity
+{
+    /// <summary>With a password: WPA2, also WPA2/WPA3 mixed.</summary>
+    Password = 0,
+
+    /// <summary>A router that takes WPA3 alone: the system needs the password itself, no key computed from it.</summary>
+    Wpa3Only = 1,
+
+    /// <summary>Open, without a password.</summary>
+    Open = 2,
+}
+
+/// <summary>The serial port of a Raspberry Pi.</summary>
+public enum PiSerial
+{
+    Unchanged = 0,
+    ConsoleAndHardware = 1,
+    Console = 2,
+    Hardware = 3,
+}
+
 /// <summary>
 /// The setup of a Raspberry Pi system on the card (like the OS customisation of the Raspberry Pi Imager): written into the boot partition after the
 /// image. The passwords are never part of a synced profile (SecretService keeps them per device); a job carries them only on this computer.
@@ -99,6 +121,9 @@ public sealed record RaspberryPiOptions
     [JsonIgnore]
     public string Password { get; init; } = "";
 
+    /// <summary>The user may use sudo without a password.</summary>
+    public bool PasswordlessSudo { get; init; }
+
     public bool EnableSsh { get; init; }
 
     /// <summary>SSH: only keys, no password sign-in.</summary>
@@ -113,14 +138,31 @@ public sealed record RaspberryPiOptions
     [JsonIgnore]
     public string WifiPassword { get; init; } = "";
 
+    /// <summary>The auth key of Raspberry Pi Connect ("rpuak_…"; good for one device, so never kept, synced or logged).</summary>
+    [JsonIgnore]
+    public string ConnectToken { get; init; } = "";
+
     /// <summary>The Wi-Fi country (DE, AT, CH, …): the radio may only send once it is set.</summary>
     public string WifiCountry { get; init; } = "DE";
 
     public bool WifiHidden { get; init; }
 
+    public PiWifiSecurity WifiSecurity { get; init; }
+
     public string TimeZone { get; init; } = "";
 
     public string KeyboardLayout { get; init; } = "";
+
+    public bool EnableI2c { get; init; }
+
+    public bool EnableSpi { get; init; }
+
+    public bool EnableOneWire { get; init; }
+
+    public PiSerial Serial { get; init; }
+
+    /// <summary>The Pi shows up at a computer as a USB network device (Raspberry Pi OS from Trixie on).</summary>
+    public bool EnableUsbGadget { get; init; }
 }
 
 /// <summary>
@@ -237,12 +279,19 @@ public sealed record FlashJob
 /// <summary>The Raspberry Pi setup as it goes to the engine: the options with the hashes of the passwords (never the passwords themselves).</summary>
 public sealed record RaspberryPiJobSetup
 {
+    /// <summary>How the system of the image takes the setup (never None in a job).</summary>
+    public PiSetupFormat Format { get; init; } = PiSetupFormat.Script;
+
     public string HostName { get; init; } = "";
 
     public string UserName { get; init; } = "";
 
     /// <summary>SHA-512 crypt of the user's password ($6$…), empty: no user.</summary>
     public string PasswordHash { get; init; } = "";
+
+    public bool PasswordlessSudo { get; init; }
+
+    public string ConnectToken { get; init; } = "";
 
     public bool EnableSsh { get; init; }
 
@@ -252,16 +301,29 @@ public sealed record RaspberryPiJobSetup
 
     public string WifiName { get; init; } = "";
 
-    /// <summary>The WPA key derived from the Wi-Fi password and its name (64 hex digits), empty: no Wi-Fi.</summary>
+    /// <summary>The WPA key derived from the Wi-Fi password and its name (64 hex digits); WPA3 alone: the password itself; empty: no Wi-Fi or an open one.</summary>
     public string WifiKey { get; init; } = "";
 
     public string WifiCountry { get; init; } = "";
 
     public bool WifiHidden { get; init; }
 
+    public PiWifiSecurity WifiSecurity { get; init; }
+
     public string TimeZone { get; init; } = "";
 
     public string KeyboardLayout { get; init; } = "";
+
+    public bool EnableI2c { get; init; }
+
+    public bool EnableSpi { get; init; }
+
+    public bool EnableOneWire { get; init; }
+
+    public PiSerial Serial { get; init; }
+
+    /// <summary>The Pi shows up at a computer as a USB network device (Raspberry Pi OS from Trixie on).</summary>
+    public bool EnableUsbGadget { get; init; }
 }
 
 /// <summary>The steps of a job.</summary>

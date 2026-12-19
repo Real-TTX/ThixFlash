@@ -33,6 +33,8 @@ public sealed class WritePage : UserControl, IFlashPage
     private readonly Button _catalog = PageLayout.Button("download", T("Images herunterladen …", "Download images …"));
     private readonly ComboBox _recent = new() { MinWidth = 200, PlaceholderText = T("Zuletzt verwendet", "Recently used") };
     private readonly ProgressBar _download = new() { Maximum = 1, Height = 6, IsVisible = false, Margin = new Thickness(0, 8, 0, 0) };
+    private readonly Button _setUpPi = PageLayout.Button("settings", T("Einrichten: Benutzer, WLAN, SSH …", "Set up: user, Wi-Fi, SSH …"));
+    private readonly ScrollViewer _scroller = new() { HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
     private readonly Button _cancelDownload = PageLayout.Button("x", T("Download abbrechen", "Cancel download"));
     private readonly MatFormField _imageField;
 
@@ -74,6 +76,7 @@ public sealed class WritePage : UserControl, IFlashPage
 
     private ImageInfo? _image;
     private string _expectedSha256 = "";
+    private string _catalogInitFormat = "";
     private string? _pendingDrive;
     private CancellationTokenSource? _downloading;
 
@@ -107,6 +110,7 @@ public sealed class WritePage : UserControl, IFlashPage
 
         // ---- card 1: the image
         _chooseImage.Click += async (_, _) => await ChooseImageAsync();
+        _setUpPi.Click += (_, _) => ShowPiSetup();
         _catalog.Click += async (_, _) => await ChooseFromCatalogAsync();
         _catalog.IsVisible = !AccessPolicy.AreDownloadsDisabled;
         _recent.SelectionChanged += async (_, _) =>
@@ -126,7 +130,7 @@ public sealed class WritePage : UserControl, IFlashPage
             Children =
             {
                 imageRow,
-                new ActionBar { Children = { _chooseImage, _catalog, _cancelDownload } },
+                new ActionBar { Children = { _chooseImage, _catalog, _setUpPi, _cancelDownload } },
                 _download,
             },
         }, "Image");
@@ -220,7 +224,8 @@ public sealed class WritePage : UserControl, IFlashPage
         };
         _message.Margin = new Thickness(0);
         _result.Margin = new Thickness(0);
-        Content = new ScrollViewer { Content = column, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+        _scroller.Content = column;
+        Content = _scroller;
 
         DragDrop.SetAllowDrop(this, true);
         AddHandler(DragDrop.DragOverEvent, (_, e) => e.DragEffects = e.DataTransfer.Contains(DataFormat.File) ? DragDropEffects.Copy : DragDropEffects.None);
@@ -248,6 +253,7 @@ public sealed class WritePage : UserControl, IFlashPage
         _verify.IsChecked = settings.VerifyAfterWriting;
         _eject.IsChecked = settings.EjectWhenDone;
         _scheme.SelectedIndex = (int)settings.DefaultScheme;
+        _pi.Load(RaspberryPiService.Suggested());
         ShowImage();
         FillProfiles();
         FillRecent();
@@ -307,6 +313,18 @@ public sealed class WritePage : UserControl, IFlashPage
 
     public string DriveWarning => _driveWarning.Text ?? "";
 
+    public Button SetUpPiButton => _setUpPi;
+
+    /// <summary>To the setup of the Raspberry Pi: its tab, with the options at the top of the window (they start below the drive).</summary>
+    public void ShowPiSetup()
+    {
+        _tabs.SelectedItem = _piTab;
+        if (_scroller.Content is Control column && _optionsCard.TranslatePoint(default, column) is { } top)
+        {
+            _scroller.Offset = new Vector(0, top.Y);
+        }
+    }
+
     /// <summary>The page was shown (again): the drives are asked for at once.</summary>
     public void Refresh()
     {
@@ -322,7 +340,7 @@ public sealed class WritePage : UserControl, IFlashPage
     }
 
     /// <summary>Takes an image file: looks into it and shows what it is and what can be done with it.</summary>
-    public async Task SetImageAsync(string path, string expectedSha256 = "")
+    public async Task SetImageAsync(string path, string expectedSha256 = "", string catalogInitFormat = "")
     {
         // an image chosen while the browser downloads: ThixFlash no longer waits for that one
         if (_browserWait is { } waiting)
@@ -345,8 +363,9 @@ public sealed class WritePage : UserControl, IFlashPage
                 return;
             }
 
-            _image = image;
+            _image = ImageService.WithCatalogFormat(image, catalogInitFormat);
             _expectedSha256 = expectedSha256;
+            _catalogInitFormat = catalogInitFormat;
             SettingsService.RememberImage(path);
             FillRecent();
         }
@@ -362,6 +381,12 @@ public sealed class WritePage : UserControl, IFlashPage
         }
 
         ShowImage();
+
+        // what most people come for with this image: its setup is in front, not behind a tab
+        if (_piTab.IsVisible && _image?.PiSetup != PiSetupFormat.None)
+        {
+            _tabs.SelectedItem = _piTab;
+        }
     }
 
     /// <summary>Fills everything from a profile (its image when it is on this computer).</summary>
@@ -377,7 +402,7 @@ public sealed class WritePage : UserControl, IFlashPage
             _verify.IsChecked = profile.Verify;
             _eject.IsChecked = profile.Eject;
             _windows.Load(profile.Windows);
-            _pi.Load(profile.RaspberryPi);
+            _pi.Load(profile.RaspberryPi.IsEnabled ? profile.RaspberryPi : RaspberryPiService.Suggested() with { IsEnabled = false });
             _unraid.Load(profile.Unraid);
             _files.Load(ProfileService.FilesOf(profile));
         }
@@ -425,6 +450,7 @@ public sealed class WritePage : UserControl, IFlashPage
         Files = _filesTab.IsVisible ? _files.Files : [],
         ProfileName = (_profile.SelectedItem as ProfileChoice)?.Profile?.Name ?? "",
         ExpectedSha256 = _expectedSha256,
+        CatalogInitFormat = _catalogInitFormat,
     };
 
     /// <summary>Checks, asks, writes.</summary>
@@ -434,9 +460,10 @@ public sealed class WritePage : UserControl, IFlashPage
         _result.Hide();
         FormErrors.ShowError(this, null, "");
         FlashJob job;
+        var request = ReadRequest();
         try
         {
-            job = FlashService.PrepareWrite(ReadRequest());
+            job = FlashService.PrepareWrite(request);
         }
         catch (BusinessException exception)
         {
@@ -451,6 +478,11 @@ public sealed class WritePage : UserControl, IFlashPage
                 T("Löschen und schreiben", "Delete and write"), isDestructive: true))
         {
             return;
+        }
+
+        if (_piTab.IsVisible && _image?.PiSetup != PiSetupFormat.None)
+        {
+            RaspberryPiService.Remember(request.RaspberryPi);
         }
 
         try
@@ -532,12 +564,8 @@ public sealed class WritePage : UserControl, IFlashPage
                     ? F("Wird heruntergeladen … {0} von {1}", "Downloading … {0} of {1}", Ui.FormatSize(step.Done), Ui.FormatSize(step.Total))
                     : T("Wird heruntergeladen …", "Downloading …");
             }), downloading.Token);
-            await SetImageAsync(path, entry.ImageSha256);
-            if (entry.SupportsSetup && _image?.HasFatPartition == true)
-            {
-                _tabs.SelectedItem = _piTab;
-            }
-            else if (_image?.IsUnraid == true)
+            await SetImageAsync(path, entry.ImageSha256, entry.InitFormat);
+            if (_image?.IsUnraid == true)
             {
                 _tabs.SelectedItem = _unraidTab;
             }
@@ -619,6 +647,7 @@ public sealed class WritePage : UserControl, IFlashPage
             _imageDetails.Text = T("Wähle ein Image oder ziehe es hierher: ISO, IMG, RAW – auch gepackt als .xz, .gz, .zip, .bz2, .zst.",
                 "Choose an image or drag it here: ISO, IMG, RAW – also packed as .xz, .gz, .zip, .bz2, .zst.");
             _optionsCard.IsVisible = false;
+            _setUpPi.IsVisible = false;
             UpdateActions();
             return;
         }
@@ -701,7 +730,9 @@ public sealed class WritePage : UserControl, IFlashPage
         _bios.IsVisible = files && image.IsWindows && OperatingSystem.IsWindows() && _scheme.SelectedIndex == (int)PartitionScheme.Mbr;
         _verify.IsVisible = !toGo;
         _windowsTab.IsVisible = image.IsWindows && (files || toGo);
-        _piTab.IsVisible = mode == WriteMode.Raw && image.HasFatPartition;
+        _piTab.IsVisible = mode == WriteMode.Raw && (image.Flavor == ImageFlavor.RaspberryPi || image.PiSetup != PiSetupFormat.None);
+        _pi.Format = image.PiSetup;
+        _setUpPi.IsVisible = _piTab.IsVisible && image.PiSetup != PiSetupFormat.None;
         _unraidTab.IsVisible = image.IsUnraid;
         _filesTab.IsVisible = files || (mode == WriteMode.Raw && image.HasFatPartition);
         if (_tabs.SelectedItem is TabItem { IsVisible: false } || _tabs.SelectedItem is null)

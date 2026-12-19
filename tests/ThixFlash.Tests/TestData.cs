@@ -66,6 +66,7 @@ internal sealed class TestData : IDisposable
         CatalogService.DownloadForTests = null;
         CatalogService.BrowserFoldersForTests = null;
         CatalogService.BrowserPollInterval = TimeSpan.FromSeconds(2);
+        RaspberryPiService.KeyFolderForTests = Path.Combine(Folder, "no-keys"); // never the SSH keys of the person
     }
 
     public string Folder { get; }

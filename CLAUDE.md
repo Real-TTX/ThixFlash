@@ -8,8 +8,8 @@ Guidance for working in this repository. Keep it in sync with the code: update i
 as Rufus (desktop app with a window and – with "Anwendung ins Tray minimieren", off by default – a tray / menu bar icon): any image onto a stick, card or external disk (`.iso`, `.img`, also packed as xz,
 gz, zip, bzip2, zstd), **Windows installers** as FAT32 sticks with Rufus' **Windows options** (autounattend.xml: no TPM/Secure Boot/RAM check, no
 Microsoft account, local account, regional settings, privacy, BitLocker, licence) and **Windows To Go** (Windows only), **Linux ISOs** byte for byte
-or as files (Proxmox VE/Backup Server/Mail Gateway only byte for byte: their installer looks for the ISO on the whole drive – `ImageInfo.NeedsWholeIso`, found by `.cd-info` + `proxmox/`), **Raspberry Pi** systems from the catalog of the Raspberry Pi Imager with the first-boot **setup** (host name, user + SHA-512 crypt
-hash, SSH, Wi-Fi with its WPA key, time zone, keyboard; firstrun.sh or cloud-init by the system on the card), **Unraid** sticks as Unraid's USB
+or as files (Proxmox VE/Backup Server/Mail Gateway only byte for byte: their installer looks for the ISO on the whole drive – `ImageInfo.NeedsWholeIso`, found by `.cd-info` + `proxmox/`), **Raspberry Pi** systems from the catalog of the Raspberry Pi Imager with its first-boot **setup** (host name, time zone, keyboard, user + SHA-512 crypt
+hash, sudo, SSH, Wi-Fi with its WPA key, Raspberry Pi Connect, I²C/SPI/1-Wire/serial, USB gadget; firstrun.sh or cloud-init by the image: `ImageInfo.PiSetup`), **Unraid** sticks as Unraid's USB
 Creator makes them (the files of the release zip on FAT32 "UNRAID", MBR, server name and fixed address in config/; UEFI start – ThixFlash runs no
 make_bootable and no program out of a download, the person runs make_bootable for a BIOS), **own files** injected after the
 image, **profiles**, **backups** (Create Image) and **restoring**, the **check** after writing (SHA-256), **formatting**, a **history**, and
@@ -26,8 +26,8 @@ the ISO from the download folder.
 keeps the profiles the same on every device. UI in **German and English** (MatDesign docs/LANGUAGES.md): the system decides, the setting Sprache/Language (Einstellungen › Allgemein) overrides it at the next start; code, comments and identifiers English.
 
 Stack: **.NET 10**, C#. Desktop: **Avalonia 11.3** with **MatDesktop** (the desktop toolkit of MatDesign: Fluent in the colours of the tokens,
-title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite), **LTRData.DiscUtils** (FAT, ISO 9660, UDF, ext: reading ISOs, building FAT32
-sticks without mounting, the boot partition of a Pi image, its os-release), **SharpCompress** (xz, bzip2, zstd). The app follows MatDesign's rules
+title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite), **LTRData.DiscUtils** (FAT, ISO 9660, UDF: reading ISOs, building FAT32
+sticks without mounting, the boot partition of a Pi image), **SharpCompress** (xz, bzip2, zstd). The app follows MatDesign's rules
 DESK, TRAY and SETUP. The scaffolding (setup, updates, autostart, tray, self test, snapshots, CI) comes from ThixDock / ThixScribe.
 
 ## Build / run / test
@@ -49,7 +49,7 @@ DESK, TRAY and SETUP. The scaffolding (setup, updates, autostart, tray, self tes
   `SampleData` (a Windows 11 ISO with install.wim and editions, a hybrid Ubuntu ISO, a packed Raspberry Pi OS image, an Unraid 7.4.1 zip – small
   but real files; drives
   SanDisk Ultra, Generic SD/MMC, Samsung T7; profiles; history) and pinned clock 30.11.2026 14:32, version 1.0.0, computer ANNA-PC: `setup-*`,
-  `main-{write,write-windows,write-windows-options,write-pi,write-unraid,backups,backup,profiles,profile,drives,format,history,settings,writing-settings,cloud,
+  `main-{write,write-windows,write-windows-options,write-pi,write-pi-options,write-unraid,backups,backup,profiles,profile,drives,format,history,settings,writing-settings,cloud,
   cloud-code,about,folded}`, `download-{windows,linux,server,tools,pi}` (the dialog from `SampleCatalog`, no network, with the versions of Ubuntu Desktop, Proxmox VE, ShredOS), `toast`, `tray-icon-{windows,macos}`. A new page: add it to `Snapshot.cs` (and `FileNames`) – and look at the pictures.
   (The exe is a WinExe: its output shows only when redirected to a file.)
 - `ThixFlash.exe --self-test <report>` checks the published (trimmed) program: JSON, SQLite, images, the catalogs of "Images herunterladen" (SampleCatalog) with the dialog, the engine against image files (Pi image with
@@ -81,7 +81,9 @@ src/ThixFlash.Core     (no UI) models, business layer (static classes), the engi
   Business/            AccessGuard (every drive check: system/internal never, read-only, policies; EnsureJobAllowed = the last check, also in the
                        worker), DriveService (list + watcher every 2 s / 4 s, Offered = filtered, Eject), ImageService (Inspect, mode names/hints),
                        FlashService (PrepareWrite/Backup/Format = the checks and the job; RunAsync one at a time, events Started/ProgressChanged/
-                       Finished, Cancel; the Raspberry Pi passwords become hashes here), ProfileService (CRUD; image path + local files in AppSettings,
+                       Finished, Cancel), RaspberryPiService (the rules of the Pi setup, Prepare = the passwords become hashes and what the system cannot do is left
+                       out; the lists of countries, keyboards, time zones (timezones.txt); ~/.ssh/*.pub; Suggested/Remember = the setup of the last card in
+                       AppSettings.RaspberryPi, its passwords in SecretService, the key of Connect never), ProfileService (CRUD; image path + local files in AppSettings,
                        passwords in SecretService; FileFor: small files embedded), HistoryService (local only, backups), CatalogService
                        (LoadSectionsAsync = the catalog of the branch, else the built-in one; LoadAsync/LoadFolderAsync; VersionsAsync = the
                        versions of a product + HEAD for sizes; every address cached for offline; DownloadAsync checks the download against
@@ -96,9 +98,13 @@ src/ThixFlash.Core     (no UI) models, business layer (static classes), the engi
                        ISO files (UDF for Windows ISOs, else ISO 9660/Joliet), install.wim > 4 GB split, autounattend.xml, own files, verify per
                        file; Archive (Files mode of a zip): an Unraid release onto FAT32 "UNRAID" on MBR, its .sha256 files checked;
                        Backup: up to the last partition, img/gz/zip; Format: FAT32 own, exFAT/NTFS by the system), BlockCacheStream (1 MiB
-                       blocks, blank mode for new disks), ImageSource (unpacking + counting), ImageInspector (+ CleanPath, PrefixStream),
+                       blocks, blank mode for new disks), ImageSource (unpacking + counting), ImageInspector (+ CleanPath; UnpackingStream: a packed image is unpacked as far
+                       as somebody reads, at most 256 MB – the directory of the 512 MB boot partition of Raspberry Pi OS goes on behind its first 100 MB,
+                       ImageService keeps the last look), RaspberryPiBoot (by the names in the boot partition: issue.txt = Raspberry Pi OS, with user-data
+                       cloud-init, else firstrun.sh; user-data alone = Ubuntu; anything else takes no setup; the catalog's init_format goes first),
                        PartitionReader (MBR/GPT without DiscUtils' reflection), WimInfo, WimSplitter (DISM / wimlib), WindowsUnattend,
-                       RaspberryPiSetup (+ PiSystem: style by os-release or issue.txt date), UnraidSetup (IsUnraid, version from changes.txt,
+                       RaspberryPiSetup (the files as the Raspberry Pi Imager 2 writes them – compare with its src/customization_generator.cpp; /boot/firstrun.sh
+                       also for Bookworm: imager_fixup of the system looks for these very words), UnraidSetup (IsUnraid, version from changes.txt,
                        EFI- → EFI, KEY="value" in ident.cfg / network.cfg, the rules of name and address), Customizer (own files, Pi setup into the boot
                        partition), ShaCrypt (SHA-512 crypt, WPA key), SystemTools (SystemFormatter, Diskpart, BiosBoot = bootsect, WindowsToGo),
                        ProgressMeter, Worker (WorkerMessage JSON lines, WorkerHost = "--flash-worker <pipe>", Elevation: in process when allowed,
@@ -149,7 +155,8 @@ tests/ThixFlash.Tests  CoreTests, SyncTests, UiTests, PlatformTests; FakeCloud =
   engine runs (in the worker too). The system disk and internal disks are never offered, written or read; a drive whose size changed is refused.
   Raw device I/O is whole sectors from aligned memory (DeviceStream); the file system code goes through BlockCacheStream.
 - **The app never runs elevated itself:** the worker does one job and ends; it cancels when the pipe closes. Never log passwords, hashes, Wi-Fi keys
-  or tokens. The Raspberry Pi passwords leave the business layer only as SHA-512 crypt and WPA key.
+  or tokens. The Raspberry Pi passwords leave the business layer only as SHA-512 crypt and WPA key (a Wi-Fi with WPA3 alone needs the password itself;
+  the page says so).
 - **Relational rules** (SQLite): PascalCase tables/columns, key `Id` (64 bit), `CreateDate`, `CreateUserId`, `UpdateDate`, `UpdateUserId`,
   `UpdateState` (0 deleted, 1 created, 2 updated); `SyncId` is the GUID in the cloud; tombstones until the cloud has them (profiles only).
 - **Sync rules:** general sync of MatCloud, app `flash`; collection `profiles`; last writer wins by UpdatedAt; deletes leave a tombstone. **No secret

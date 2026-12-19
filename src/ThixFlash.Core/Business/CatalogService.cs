@@ -329,6 +329,11 @@ public static class CatalogService
         foreach (var item in array.EnumerateArray())
         {
             var url = Text(item, "url");
+            if (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+            {
+                url = "https://" + url["http://".Length..]; // Ubuntu and OSMC are listed without encryption, their servers know https
+            }
+
             var children = item.TryGetProperty("subitems", out var subitems) && subitems.ValueKind == JsonValueKind.Array ? Entries(subitems) : [];
             var childrenUrl = Text(item, "subitems_url");
             if (url.Length > 0 && !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))

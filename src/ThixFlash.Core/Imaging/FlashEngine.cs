@@ -174,7 +174,7 @@ internal static partial class FlashEngine
 
             if (job.RaspberryPi is { } setup)
             {
-                messages.Add(Customizer.ApplyRaspberryPi(cache, boot, fat, setup, log) + ".");
+                messages.Add(Customizer.ApplyRaspberryPi(fat, setup, log) + ".");
             }
         }
 

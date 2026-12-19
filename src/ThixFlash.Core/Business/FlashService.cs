@@ -32,6 +32,9 @@ public sealed record WriteRequest
 
     public RaspberryPiOptions RaspberryPi { get; init; } = new();
 
+    /// <summary>How the system takes the setup, as the catalog of the Raspberry Pi Imager says ("init_format"); empty: what the image shows.</summary>
+    public string CatalogInitFormat { get; init; } = "";
+
     public UnraidOptions Unraid { get; init; } = new();
 
     public IReadOnlyList<InjectedFile> Files { get; init; } = [];
@@ -89,7 +92,7 @@ public static partial class FlashService
         AccessPolicy.EnsureWritingAllowed();
         var drive = DriveOf(request.DriveId);
         AccessGuard.EnsureWritable(drive);
-        var image = ImageService.Inspect(request.ImagePath);
+        var image = ImageService.WithCatalogFormat(ImageService.Inspect(request.ImagePath), request.CatalogInitFormat);
         if (!image.Modes.Contains(request.Mode))
         {
             throw new BusinessException(T("So lässt sich dieses Image nicht schreiben.", "This image cannot be written this way."), "Mode");
@@ -140,13 +143,13 @@ public static partial class FlashService
         RaspberryPiJobSetup? pi = null;
         if (request.RaspberryPi.IsEnabled)
         {
-            if (request.Mode != WriteMode.Raw || !image.HasFatPartition)
+            if (request.Mode != WriteMode.Raw || image.PiSetup == PiSetupFormat.None)
             {
-                throw new BusinessException(T("Die Raspberry-Pi-Einrichtung braucht ein Image mit Boot-Partition (z. B. Raspberry Pi OS).",
-                    "The Raspberry Pi setup needs an image with a boot partition (e.g. Raspberry Pi OS)."), "RaspberryPi");
+                throw new BusinessException(T("Dieses Image nimmt keine Raspberry-Pi-Einrichtung an (z. B. Raspberry Pi OS oder Ubuntu Server nehmen sie).",
+                    "This image does not take a Raspberry Pi setup (Raspberry Pi OS or Ubuntu Server, for example, do)."), "RaspberryPi");
             }
 
-            pi = PrepareRaspberryPi(request.RaspberryPi);
+            pi = RaspberryPiService.Prepare(request.RaspberryPi, image.PiSetup);
         }
 
         if (!request.Unraid.IsEmpty && !image.IsUnraid)
@@ -454,104 +457,6 @@ public static partial class FlashService
         return Enumerable.Range(0, 4).All(index => (a[index] & mask[index]) == (b[index] & mask[index]));
     }
 
-    /// <summary>Checks the Raspberry Pi setup and turns the passwords into what goes onto the card (SHA-512 crypt, the WPA key).</summary>
-    internal static RaspberryPiJobSetup PrepareRaspberryPi(RaspberryPiOptions options)
-    {
-        CheckRaspberryPi(options, requirePasswords: true);
-        return new RaspberryPiJobSetup
-        {
-            HostName = options.HostName.Trim(),
-            UserName = options.UserName.Trim(),
-            PasswordHash = options.UserName.Trim().Length > 0 && options.Password.Length > 0 ? ShaCrypt.Hash(options.Password) : "",
-            EnableSsh = options.EnableSsh,
-            SshKeysOnly = options.EnableSsh && options.SshKeysOnly,
-            SshPublicKeys = options.EnableSsh ? options.SshPublicKeys.Trim() : "",
-            WifiName = options.WifiName.Trim(),
-            WifiKey = options.WifiName.Trim().Length == 0 ? ""
-                : WifiHex().IsMatch(options.WifiPassword) ? options.WifiPassword.ToLowerInvariant()
-                : ShaCrypt.WifiKey(options.WifiName.Trim(), options.WifiPassword),
-            WifiCountry = options.WifiCountry.Trim().ToUpperInvariant(),
-            WifiHidden = options.WifiHidden,
-            TimeZone = options.TimeZone.Trim(),
-            KeyboardLayout = options.KeyboardLayout.Trim(),
-        };
-    }
-
-    /// <summary>The rules of the Raspberry Pi setup (also for a profile, where the passwords may be left for later).</summary>
-    public static void CheckRaspberryPi(RaspberryPiOptions options, bool requirePasswords)
-    {
-        if (!options.IsEnabled)
-        {
-            return;
-        }
-
-        var host = options.HostName.Trim();
-        if (host.Length > 0 && !HostName().IsMatch(host))
-        {
-            throw new BusinessException(T("Ein Rechnername besteht aus Buchstaben, Ziffern und „-“ (höchstens 63, nicht am Anfang oder Ende).",
-                "A host name consists of letters, digits and “-” (at most 63, not at the start or end)."), "HostName");
-        }
-
-        var user = options.UserName.Trim();
-        if (user.Length > 0)
-        {
-            if (!UserName().IsMatch(user) || user == "root")
-            {
-                throw new BusinessException(T("Ein Benutzername besteht aus Kleinbuchstaben, Ziffern, „-“ und „_“ und beginnt mit einem Buchstaben (nicht „root“).",
-                    "A user name consists of lowercase letters, digits, “-” and “_” and starts with a letter (not “root”)."), "PiUserName");
-            }
-
-            if (requirePasswords && options.Password.Length == 0)
-            {
-                throw new BusinessException(T("Bitte ein Passwort für den Benutzer angeben.", "Please enter a password for the user."), "PiPassword");
-            }
-        }
-
-        if (options.EnableSsh && options.SshKeysOnly && options.SshPublicKeys.Trim().Length == 0)
-        {
-            throw new BusinessException(T("Für „nur mit Schlüssel“ bitte mindestens einen öffentlichen SSH-Schlüssel angeben.",
-                "For “key only” please enter at least one public SSH key."), "SshPublicKeys");
-        }
-
-        foreach (var key in options.SshPublicKeys.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            if (!SshKey().IsMatch(key))
-            {
-                throw new BusinessException(T("Das ist kein öffentlicher SSH-Schlüssel (er beginnt mit ssh-ed25519, ssh-rsa oder ecdsa-…).",
-                    "This is not a public SSH key (it starts with ssh-ed25519, ssh-rsa or ecdsa-…)."), "SshPublicKeys");
-            }
-        }
-
-        var ssid = options.WifiName.Trim();
-        if (ssid.Length > 0)
-        {
-            if (Encoding.UTF8.GetByteCount(ssid) > 32)
-            {
-                throw new BusinessException(T("Ein WLAN-Name hat höchstens 32 Zeichen.", "A Wi-Fi name has at most 32 characters."), "WifiName");
-            }
-
-            if (requirePasswords && options.WifiPassword.Length is < 8 or > 64 && !WifiHex().IsMatch(options.WifiPassword))
-            {
-                throw new BusinessException(T("Ein WLAN-Passwort hat 8 bis 63 Zeichen.", "A Wi-Fi password has 8 to 63 characters."), "WifiPassword");
-            }
-
-            if (!Country().IsMatch(options.WifiCountry.Trim()))
-            {
-                throw new BusinessException(T("Bitte das Land des WLANs wählen (z. B. DE).", "Please choose the country of the Wi-Fi (e.g. DE)."), "WifiCountry");
-            }
-        }
-
-        if (options.TimeZone.Trim().Length > 0 && !TimeZone().IsMatch(options.TimeZone.Trim()))
-        {
-            throw new BusinessException(T("Eine Zeitzone heißt z. B. Europe/Berlin.", "A time zone is named like Europe/Berlin."), "TimeZone");
-        }
-
-        if (options.KeyboardLayout.Trim().Length > 0 && !Keyboard().IsMatch(options.KeyboardLayout.Trim()))
-        {
-            throw new BusinessException(T("Ein Tastaturlayout heißt z. B. de oder us.", "A keyboard layout is named like de or us."), "KeyboardLayout");
-        }
-    }
-
     /// <summary>The own files: each source must be there, each target a plain relative path.</summary>
     internal static IReadOnlyList<InjectedFile> CheckFiles(IReadOnlyList<InjectedFile> files)
     {
@@ -591,25 +496,4 @@ public static partial class FlashService
 
     [DllImport("libc")]
     private static extern uint getgid();
-
-    [GeneratedRegex(@"^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")]
-    private static partial Regex HostName();
-
-    [GeneratedRegex(@"^[a-z][a-z0-9_-]{0,31}$")]
-    private static partial Regex UserName();
-
-    [GeneratedRegex(@"^(ssh-(ed25519|rsa|dss)|ecdsa-sha2-nistp\d+|sk-(ssh-ed25519|ecdsa-sha2-nistp256)@openssh\.com) [A-Za-z0-9+/=]+( .*)?$")]
-    private static partial Regex SshKey();
-
-    [GeneratedRegex(@"^[0-9a-fA-F]{64}$")]
-    private static partial Regex WifiHex();
-
-    [GeneratedRegex(@"^[A-Za-z]{2}$")]
-    private static partial Regex Country();
-
-    [GeneratedRegex(@"^[A-Za-z]+(/[A-Za-z0-9_+\-]+){0,2}$|^UTC$")]
-    private static partial Regex TimeZone();
-
-    [GeneratedRegex(@"^[a-z]{2,8}(\([a-z0-9_-]+\))?$")]
-    private static partial Regex Keyboard();
 }

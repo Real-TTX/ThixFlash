@@ -169,8 +169,11 @@ public static class SampleData
         file.Write(sector);
     }
 
-    /// <summary>A packed Raspberry Pi OS image: MBR, a FAT boot partition from 4 MiB on (config.txt, cmdline.txt, start4.elf, issue.txt) and a Linux partition.</summary>
-    public static void CreatePiImage(string path, long size = 96L * 1024 * 1024)
+    /// <summary>
+    /// A packed Raspberry Pi OS image: MBR, a FAT boot partition from 4 MiB on (config.txt, cmdline.txt, start4.elf, issue.txt; with cloud-init, as from
+    /// Trixie on, also user-data, network-config and meta-data) and a Linux partition. The real ones have a boot partition of 512 MB.
+    /// </summary>
+    public static void CreatePiImage(string path, long size = 96L * 1024 * 1024, long bootSize = 64L * 1024 * 1024, bool hasCloudInit = false)
     {
         if (File.Exists(path))
         {
@@ -181,7 +184,7 @@ public static class SampleData
         raw.SetLength(size);
         var disk = new DiscUtils.Raw.Disk(raw, Ownership.None, Geometry.FromCapacity(size));
         var mbr = BiosPartitionTable.Initialize(disk);
-        var bootSectors = 64L * 1024 * 1024 / 512;
+        var bootSectors = bootSize / 512;
         var boot = mbr.CreatePrimaryBySector(8192, 8192 + bootSectors - 1, 0x0C, false);
         mbr.CreatePrimaryBySector(8192 + bootSectors, size / 512 - 1, 0x83, false);
         using (var fat = FatFileSystem.FormatPartition(disk, boot, "bootfs"))
@@ -191,6 +194,12 @@ public static class SampleData
             Text(fat, "issue.txt", "Raspberry Pi reference 2024-11-19\nGenerated using pi-gen\n");
             Text(fat, "start4.elf", "start4");
             Text(fat, "kernel8.img", "kernel");
+            if (hasCloudInit)
+            {
+                Text(fat, "user-data", "#cloud-config\n#hostname: raspberrypi\n");
+                Text(fat, "network-config", "#network:\n");
+                Text(fat, "meta-data", "dsmode: local\ninstance_id: rpios-image\n");
+            }
         }
 
         raw.Position = 0;

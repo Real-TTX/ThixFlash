@@ -30,6 +30,7 @@ public static class SettingsService
             ProfileImages = current.ProfileImages,
             ProfileFiles = current.ProfileFiles,
             RecentImages = current.RecentImages,
+            RaspberryPi = current.RaspberryPi,
             ShowExternalDisks = changed.ShowExternalDisks && !AccessPolicy.AreExternalDisksDisabled,
         };
         Validate(next);
@@ -69,6 +70,9 @@ public static class SettingsService
                 .Take(RecentImageCount).ToList(),
         });
     }
+
+    /// <summary>The Raspberry Pi setup of the last card (only <see cref="RaspberryPiService"/>).</summary>
+    internal static AppSettings RememberRaspberryPi(RaspberryPiOptions options) => Save(settings => settings with { RaspberryPi = options });
 
     /// <summary>The recent images that are still there.</summary>
     public static IReadOnlyList<string> RecentImages() => Get().RecentImages.Where(File.Exists).ToList();

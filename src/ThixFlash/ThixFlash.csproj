@@ -78,7 +78,6 @@
     <TrimmerRootAssembly Include="DiscUtils.Fat" />
     <TrimmerRootAssembly Include="DiscUtils.Iso9660" />
     <TrimmerRootAssembly Include="DiscUtils.Udf" />
-    <TrimmerRootAssembly Include="DiscUtils.Ext" />
     <TrimmerRootAssembly Include="SharpCompress" />
   </ItemGroup>
 

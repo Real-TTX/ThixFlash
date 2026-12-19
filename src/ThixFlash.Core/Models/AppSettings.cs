@@ -79,6 +79,9 @@ public sealed record AppSettings
     /// <summary>The images chosen last (newest first): the write page offers them again.</summary>
     public IReadOnlyList<string> RecentImages { get; init; } = [];
 
+    /// <summary>The Raspberry Pi setup of the last card: the write page offers it again (its passwords are in <see cref="ProtectedSecrets"/>).</summary>
+    public RaspberryPiOptions? RaspberryPi { get; init; }
+
     /// <summary>The secrets of this device (the passwords of Raspberry Pi setups), protected for this user (Windows DPAPI; macOS: the Keychain, here empty).</summary>
     public IReadOnlyDictionary<string, string> ProtectedSecrets { get; init; } = new Dictionary<string, string>();
 

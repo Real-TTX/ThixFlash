@@ -16,11 +16,22 @@ public static class ImageService
 
     public static Task<ImageInfo> InspectAsync(string path, CancellationToken cancellationToken = default) => Task.Run(() => Inspect(path), cancellationToken);
 
+    /// <summary>The image looked into last, as long as its file stays the same: looking again right before writing would unpack it again.</summary>
+    private static LastLook? _last;
+
+    private sealed record LastLook(string Path, long Length, DateTime Changed, ImageInfo Info);
+
     public static ImageInfo Inspect(string path)
     {
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
         {
             throw new BusinessException(T("Die Datei gibt es nicht (mehr).", "The file does not exist (anymore)."), "Image");
+        }
+
+        var file = new FileInfo(path);
+        if (_last is { } last && last.Path == path && last.Length == file.Length && last.Changed == file.LastWriteTimeUtc)
+        {
+            return last.Info;
         }
 
         try
@@ -32,6 +43,7 @@ public static class ImageService
                     "“{0}” is not an image ThixFlash knows (ISO, IMG – also packed as .xz, .gz, .zip, .bz2, .zst).", Path.GetFileName(path)), "Image");
             }
 
+            _last = new LastLook(path, file.Length, file.LastWriteTimeUtc, info);
             return info;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or InvalidFileSystemException
@@ -43,6 +55,10 @@ public static class ImageService
                 : F("„{0}“ ließ sich nicht lesen – ist die Datei vollständig? ({1})", "“{0}” could not be read – is the file complete? ({1})", Path.GetFileName(path), exception.Message), "Image");
         }
     }
+
+    /// <summary>An image of "Images herunterladen": its catalog knows how the system takes the setup, better than the files in it tell.</summary>
+    public static ImageInfo WithCatalogFormat(ImageInfo image, string initFormat) =>
+        image.HasFatPartition && RaspberryPiBoot.FromCatalog(initFormat) is { } format ? image with { PiSetup = format } : image;
 
     /// <summary>The German words for how an image goes onto the drive.</summary>
     public static string ModeName(WriteMode mode) => mode switch

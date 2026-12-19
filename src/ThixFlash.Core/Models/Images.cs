@@ -26,6 +26,22 @@ public enum ImageCompression
     Zstd = 5,
 }
 
+/// <summary>How a system for the Raspberry Pi takes its setup at the first start (the "init_format" of the Raspberry Pi Imager).</summary>
+public enum PiSetupFormat
+{
+    /// <summary>Not at all (or unknown: a script the system does not know could keep it from starting).</summary>
+    None = 0,
+
+    /// <summary>A script run once by systemd (firstrun.sh): Raspberry Pi OS up to Bookworm.</summary>
+    Script = 1,
+
+    /// <summary>cloud-init (user-data, network-config): Ubuntu Server.</summary>
+    CloudInit = 2,
+
+    /// <summary>cloud-init with the Raspberry Pi's own part (interfaces, USB gadget, Connect): Raspberry Pi OS from Trixie on.</summary>
+    CloudInitPi = 3,
+}
+
 /// <summary>What kind of system an image starts.</summary>
 public enum ImageFlavor
 {
@@ -111,6 +127,9 @@ public sealed record ImageInfo
 
     /// <summary>A raw image with a FAT boot partition: own files and the Raspberry Pi setup go there.</summary>
     public bool HasFatPartition { get; init; }
+
+    /// <summary>A system for the Raspberry Pi: how it takes its setup (user, Wi-Fi, SSH …).</summary>
+    public PiSetupFormat PiSetup { get; init; }
 
     /// <summary>The ways it can be written; the first is the one ThixFlash suggests.</summary>
     public IReadOnlyList<WriteMode> Modes { get; init; } = [];

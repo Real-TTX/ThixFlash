@@ -11,7 +11,7 @@ balenaEtcher, Win32 Disk Imager und dem Raspberry Pi Imager:
 - **Windows To Go** (unter Windows): Windows startet vom externen Laufwerk – ein tragbares, bootfähiges Windows auf einer USB-Festplatte oder -SSD
 - **Linux-ISOs** Byte für Byte (der sichere Weg) oder im ISO-Modus als Dateien auf FAT32 – dann mit eigenen Dateien
 - **Images herunterladen:** Windows 11 und 10 von der Seite von Microsoft, die neuesten Versionen von Ubuntu, Debian, Fedora, Linux Mint, Kali, Arch und Tails, Proxmox, TrueNAS, Unraid, OPNsense und Home Assistant, Werkzeuge wie ShredOS (Festplatten sicher löschen), GParted, Clonezilla und Memtest86+ – direkt von den Projekten, mit Prüfsumme, auch ältere Versionen zur Wahl; dazu die Systeme für den Raspberry Pi
-- **Raspberry Pi:** Raspberry Pi OS und andere Systeme aus dem Katalog des Raspberry Pi Imagers herunterladen, mit **Einrichtung** beim ersten Start (Rechnername, Benutzer und Passwort, SSH mit Schlüsseln, WLAN, Zeitzone, Tastatur) – per `firstrun.sh` oder cloud-init, passend zum System auf der Karte
+- **Raspberry Pi:** Raspberry Pi OS und andere Systeme aus dem Katalog des Raspberry Pi Imagers herunterladen, mit **Einrichtung** beim ersten Start wie im Raspberry Pi Imager: Rechnername, Zeitzone, Tastatur, Benutzer und Passwort, SSH (auch nur mit Schlüssel), WLAN (WPA2/WPA3, offen, versteckt), Raspberry Pi Connect, I²C, SPI, 1-Wire, serielle Schnittstelle und USB-Gadget-Modus – per `firstrun.sh` (bis Bookworm) oder cloud-init (ab Trixie, Ubuntu Server); ThixFlash merkt sie sich für die nächste Karte
 - **Unraid:** der Stick, von dem Unraid startet – wie mit Unraids USB Creator: FAT32 „UNRAID“, Servername und feste IP-Adresse vorher eintragen, Start per UEFI
 - **Eigene Dateien „injizieren“:** Treiber, Skripte, Konfigurationen kommen nach dem Schreiben mit auf den Stick (bei Raspberry-Pi-Images in die Boot-Partition)
 - **Profile:** ein Stick, wie du ihn immer machst – Image, Schreibweise, Optionen, Einrichtung und Dateien mit einem Klick
@@ -87,7 +87,7 @@ ThixFlash liest sie jedes Mal neu. Ein neues Image ist ein Eintrag in der Datei 
 - Die **Systemfestplatte und interne Festplatten** zeigt und beschreibt ThixFlash nie. Externe Festplatten erst, wenn du „Externe Festplatten anzeigen“ einschaltest.
 - Vor dem Schreiben fragt ThixFlash nach – mit Name, Größe und Laufwerksbuchstaben des Ziels.
 - ThixFlash selbst läuft ohne Administratorrechte. Zum Schreiben startet es einen Hilfsprozess mit Rechten (Windows: Rückfrage der Benutzerkontensteuerung, macOS: Passwortabfrage des Systems). Der prüft das Laufwerk vor dem Start noch einmal: steckt dort inzwischen etwas anderes, schreibt er nicht.
-- Passwörter der Raspberry-Pi-Einrichtung landen nie auf der Karte: dort steht nur der Hash (SHA-512) und der WLAN-Schlüssel.
+- Passwörter der Raspberry-Pi-Einrichtung landen nie auf der Karte: dort steht nur der Hash (SHA-512) und der WLAN-Schlüssel. Ausnahme: ein WLAN mit „Nur WPA3“ braucht das Passwort selbst.
 
 ## Installation
 

@@ -46,7 +46,7 @@ internal static class Snapshot
     private static readonly string[] ThemedPictures =
     [
         "setup-welcome", "setup-options", "setup-progress", "setup-finish", "setup-update", "setup-uninstall",
-        "main-write", "main-write-windows", "main-write-windows-options", "main-write-pi", "main-write-unraid", "main-backups", "main-backup", "main-profiles", "main-profile",
+        "main-write", "main-write-windows", "main-write-windows-options", "main-write-pi", "main-write-pi-options", "main-write-unraid", "main-backups", "main-backup", "main-profiles", "main-profile",
         "main-drives", "main-format", "main-history", "main-settings", "main-writing-settings", "main-cloud", "main-cloud-code", "main-about", "main-folded",
         "download-windows", "download-linux", "download-server", "download-tools", "download-pi", "toast",
     ];
@@ -124,6 +124,10 @@ internal static class Snapshot
         var previousTheme = Application.Current!.RequestedThemeVariant;
         using (Isolate())
         {
+            // never the SSH keys of the person: whether a button is there must not depend on this computer
+            RaspberryPiService.KeyFolderForTests = Path.Combine(AppPaths.DataDirectory, "keys");
+            Directory.CreateDirectory(RaspberryPiService.KeyFolder);
+            File.WriteAllText(Path.Combine(RaspberryPiService.KeyFolder, "id_ed25519.pub"), "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA anna@ANNA-PC");
             SampleData.Create();
             DriveService.Refresh();
 
@@ -242,9 +246,18 @@ internal static class Snapshot
             IsEnabled = true, HostName = "wohnzimmer", UserName = "anna", Password = "geheim123", EnableSsh = true, WifiName = "Zuhause", WifiPassword = "geheimes-wlan",
             WifiCountry = "DE", TimeZone = "Europe/Berlin", KeyboardLayout = "de",
         });
-        write.Tabs.SelectedItem = write.RaspberryPiTab;
+        Settle(window, waitLonger: true);
+        write.ShowPiSetup();
         Settle(window, waitLonger: true);
         Save(window, folder, $"main-write-pi-{theme}.png", report);
+
+        // the whole setup of a new Raspberry Pi OS, higher than any window
+        Wait(write.SetImageAsync(SampleData.PathOf(SampleData.PiImage), catalogInitFormat: "cloudinit-rpi"));
+        var height = window.Height;
+        window.Height = 2060;
+        Settle(window, waitLonger: true);
+        Save(window, folder, $"main-write-pi-options-{theme}.png", report);
+        window.Height = height;
 
         Wait(write.SetImageAsync(SampleData.PathOf(SampleData.UnraidArchive)));
         write.SelectDrive(SampleData.Drives[0].Id);

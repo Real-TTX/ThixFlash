@@ -97,6 +97,9 @@ internal static class SelfTest
             Ensure(linux is { Flavor: ImageFlavor.Linux, IsHybrid: true } && linux.Title.StartsWith("Ubuntu", StringComparison.Ordinal), $"Linux ISO: {linux.Title}");
             var pi = ImageService.Inspect(SampleData.PathOf(SampleData.PiImage));
             Ensure(pi is { Flavor: ImageFlavor.RaspberryPi, HasFatPartition: true, Compression: ImageCompression.Gzip }, "Pi image not recognised");
+            Ensure(pi.PiSetup == PiSetupFormat.Script && RaspberryPiService.TimeZones.Contains("Europe/Berlin"), "Pi setup: format or time zones missing");
+            RaspberryPiService.Remember(new RaspberryPiOptions { IsEnabled = true, HostName = "selbsttest", Password = "geheim123" });
+            Ensure(RaspberryPiService.Suggested() is { HostName: "selbsttest", Password: "geheim123" }, "Pi setup of the last card not kept");
             var unraid = ImageService.Inspect(SampleData.PathOf(SampleData.UnraidArchive));
             Ensure(unraid is { Flavor: ImageFlavor.Unraid, Kind: ImageKind.Archive, Title: "Unraid OS 7.4.1" }, "Unraid zip not recognised");
             return Task.FromResult($"{windows.Title}, {linux.Title}, {pi.Title}, {unraid.Title}");
@@ -171,7 +174,7 @@ internal static class SelfTest
             using var fat = new FatFileSystem(new SubStream(disk, boot.Start, boot.Length));
             Ensure(fat.FileExists("firstrun.sh"), "firstrun.sh missing");
             using var cmdline = new StreamReader(fat.OpenFile("cmdline.txt", FileMode.Open, FileAccess.Read));
-            Ensure(cmdline.ReadToEnd().Contains("systemd.run=/boot/firmware/firstrun.sh", StringComparison.Ordinal), "cmdline.txt not extended");
+            Ensure(cmdline.ReadToEnd().Contains("systemd.run=/boot/firstrun.sh", StringComparison.Ordinal), "cmdline.txt not extended");
             return result.Message;
         });
 

@@ -36,7 +36,7 @@ public sealed class ProfileForm : UserControl
     private readonly CheckBox _verify = FormFields.Check(T("Nach dem Schreiben prüfen", "Verify after writing"));
     private readonly CheckBox _eject = FormFields.Check(T("Danach auswerfen", "Eject when done"));
     private readonly WindowsOptionsEditor _windows = new();
-    private readonly RaspberryPiEditor _pi = new();
+    private readonly RaspberryPiEditor _pi = new(forProfile: true);
     private readonly UnraidEditor _unraid = new();
     private readonly FilesEditor _files = new(forProfile: true);
     private readonly Button _saveButton = PageLayout.Primary("save", T("Speichern", "Save"));

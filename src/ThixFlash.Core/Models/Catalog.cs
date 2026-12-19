@@ -146,7 +146,7 @@ public sealed record CatalogEntry
     /// <summary>The boards it runs on (pi5-64bit, pi4-64bit, …).</summary>
     public IReadOnlyList<string> Devices { get; init; } = [];
 
-    /// <summary>How the system takes the setup ("systemd", "cloudinit-rpi", empty: none).</summary>
+    /// <summary>How the system takes the setup ("systemd", "cloudinit", "cloudinit-rpi"; "none" or empty: not at all).</summary>
     public string InitFormat { get; init; } = "";
 
     public bool IsFolder => Url.Length == 0 && PageUrl.Length == 0 && Source is null && (Children.Count > 0 || ChildrenUrl.Length > 0);
@@ -161,7 +161,7 @@ public sealed record CatalogEntry
     public bool HasChecksum => DownloadSha256.Length > 0 || ChecksumUrl.Length > 0 || ImageSha256.Length > 0;
 
     /// <summary>The setup of ThixFlash (user, Wi-Fi, SSH …) applies.</summary>
-    public bool SupportsSetup => InitFormat.Length > 0;
+    public bool SupportsSetup => Imaging.RaspberryPiBoot.FromCatalog(InitFormat) is not (null or PiSetupFormat.None);
 
     public string FileName => Url.Length == 0 ? "" : Uri.TryCreate(Url, UriKind.Absolute, out var uri) ? Path.GetFileName(uri.LocalPath) : Path.GetFileName(Url);
 }

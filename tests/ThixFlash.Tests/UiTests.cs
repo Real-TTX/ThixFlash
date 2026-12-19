@@ -63,6 +63,30 @@ public sealed class UiTests
         Wait(window, page.SetImageAsync(SampleData.PathOf(SampleData.PiImage)));
         Assert.False(page.WindowsTab.IsVisible);
         Assert.True(page.RaspberryPiTab.IsVisible);
+
+        // the setup is in front and turned on; what this system (firstrun.sh) cannot do is not offered
+        Assert.Same(page.RaspberryPiTab, page.Tabs.SelectedItem);
+        Settle(window);
+        Assert.True(page.RaspberryPiEditor.EnabledCheck.IsChecked);
+        Assert.True(IsShown(page.RaspberryPiEditor.HostBox));
+        Assert.True(IsShown(page.SetUpPiButton));
+        Assert.True(IsShown(page.RaspberryPiEditor.I2cCheck));
+        Assert.False(IsShown(page.RaspberryPiEditor.ConnectBox));
+        Assert.False(IsShown(page.RaspberryPiEditor.WifiPasswordBox));
+        page.RaspberryPiEditor.WifiBox.Text = "Zuhause";
+        Settle(window);
+        Assert.True(IsShown(page.RaspberryPiEditor.WifiPasswordBox));
+        page.RaspberryPiEditor.SecurityBox.SelectedIndex = 2;
+        Settle(window);
+        Assert.False(IsShown(page.RaspberryPiEditor.WifiPasswordBox));
+        Assert.Equal(PiWifiSecurity.Open, page.ReadRequest().RaspberryPi.WifiSecurity);
+        Wait(window, page.SetImageAsync(SampleData.PathOf(SampleData.PiImage), catalogInitFormat: "cloudinit-rpi"));
+        Settle(window);
+        Assert.True(IsShown(page.RaspberryPiEditor.ConnectBox));
+        Wait(window, page.SetImageAsync(SampleData.PathOf(SampleData.PiImage), catalogInitFormat: "none"));
+        Assert.True(page.RaspberryPiTab.IsVisible);
+        Assert.False(page.ReadRequest().RaspberryPi.IsEnabled);
+        Wait(window, page.SetImageAsync(SampleData.PathOf(SampleData.PiImage)));
         Assert.True(page.FilesTab.IsVisible);
         Assert.False(page.UnraidTab.IsVisible);
         Save(window, "write-pi");
@@ -215,6 +239,12 @@ public sealed class UiTests
         using var fat = new FatFileSystem(new SubStream(disk, boot.Start, boot.Length));
         Assert.True(fat.FileExists("firstrun.sh"));
         window.Close();
+
+        // the next card starts with the setup of this one
+        var next = Open();
+        Assert.Equal("kueche", next.WritePage.RaspberryPiEditor.HostBox.Text);
+        Assert.Equal("geheim123", next.WritePage.RaspberryPiEditor.PasswordBox.Text);
+        next.Close();
     }
 
     [AvaloniaFact]

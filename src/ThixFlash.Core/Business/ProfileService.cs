@@ -162,7 +162,7 @@ public static class ProfileService
         }
 
         FlashService.CheckLocalAccount(input.Windows.LocalAccountName);
-        FlashService.CheckRaspberryPi(input.RaspberryPi, requirePasswords: false);
+        RaspberryPiService.Check(input.RaspberryPi, requirePasswords: false);
         var unraid = FlashService.CheckUnraid(input.Unraid) ?? new UnraidOptions();
         var embedded = input.EmbeddedFiles.Sum(file => file.ContentBase64.Length * 3L / 4);
         if (embedded > MaxEmbeddedTotal)
@@ -196,7 +196,7 @@ public static class ProfileService
         Eject = input.Eject,
         BiosBoot = input.BiosBoot,
         Windows = input.Windows,
-        RaspberryPi = input.RaspberryPi with { Password = "", WifiPassword = "" },
+        RaspberryPi = input.RaspberryPi with { Password = "", WifiPassword = "", ConnectToken = "" },
         Unraid = input.Unraid,
         EmbeddedFiles = input.EmbeddedFiles,
     };
@@ -220,20 +220,8 @@ public static class ProfileService
                 return copy;
             },
             files => new Dictionary<string, IReadOnlyList<InjectedFile>>(files) { [key] = input.LocalFiles });
-        SaveSecret(SecretKey(id, "pi-password"), input.RaspberryPi.Password);
-        SaveSecret(SecretKey(id, "wifi-password"), input.RaspberryPi.WifiPassword);
-    }
-
-    private static void SaveSecret(string key, string value)
-    {
-        if (value.Length > 0)
-        {
-            SecretService.Save(key, value);
-        }
-        else
-        {
-            SecretService.Forget(key);
-        }
+        SecretService.SaveOrForget(SecretKey(id, "pi-password"), input.RaspberryPi.Password);
+        SecretService.SaveOrForget(SecretKey(id, "wifi-password"), input.RaspberryPi.WifiPassword);
     }
 
     private static Profile WithDeviceData(Profile profile)

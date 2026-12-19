@@ -90,11 +90,32 @@ public sealed class CoreTests : IDisposable
         Assert.Equal(ImageKind.RawDisk, image.Kind);
         Assert.Equal(ImageCompression.Gzip, image.Compression);
         Assert.Equal(ImageFlavor.RaspberryPi, image.Flavor);
-        Assert.Equal("Raspberry Pi OS", image.Title);
+        Assert.Equal("Raspberry Pi OS (Bookworm, 64-bit)", image.Title);
+        Assert.Equal(PiSetupFormat.Script, image.PiSetup);
         Assert.True(image.HasFatPartition);
         Assert.Null(image.ContentSize);
         Assert.Equal(96 * MiB, image.RequiredSize);
         Assert.Equal([WriteMode.Raw], image.Modes);
+    }
+
+    [Theory]
+    [InlineData("2026-12-18-raspios-trixie-arm64-lite.img.gz", true, "Raspberry Pi OS Lite (Trixie, 64-bit)", PiSetupFormat.CloudInitPi)]
+    [InlineData("2026-12-18-raspios-bookworm-armhf.img.gz", false, "Raspberry Pi OS (Bookworm, 32-bit)", PiSetupFormat.Script)]
+    public void The_boot_partition_of_a_real_raspberry_pi_os_is_larger_than_what_is_unpacked_to_look_at_it(string name, bool hasCloudInit, string title, PiSetupFormat setup)
+    {
+        // 512 MB as in the images of raspberrypi.com: ThixFlash unpacks 72 MB, took the image for some Linux and kept the setup out of sight
+        var path = Path.Combine(_data.Folder, name);
+        SampleData.CreatePiImage(path, 600 * MiB, 512 * MiB, hasCloudInit);
+        var image = ImageService.Inspect(path);
+        Assert.Equal(ImageFlavor.RaspberryPi, image.Flavor);
+        Assert.Equal(title, image.Title);
+        Assert.Equal(setup, image.PiSetup);
+        Assert.Equal(600 * MiB, image.RequiredSize);
+
+        // the catalog knows better than the files; a word ThixFlash does not know changes nothing
+        Assert.Equal(PiSetupFormat.None, ImageService.WithCatalogFormat(image, "none").PiSetup);
+        Assert.Equal(setup, ImageService.WithCatalogFormat(image, "").PiSetup);
+        Assert.Equal(setup, ImageService.WithCatalogFormat(image, "something-new").PiSetup);
     }
 
     [Fact]
@@ -195,13 +216,13 @@ public sealed class CoreTests : IDisposable
         var boot = PartitionReader.Read(disk).First(partition => partition.IsFatLike);
         using var fat = new FatFileSystem(new SubStream(disk, boot.Start, boot.Length));
         var script = Read(fat, "firstrun.sh");
-        Assert.Contains("set_hostname 'wohnzimmer'", script);
+        Assert.Contains("NEW_HOSTNAME='wohnzimmer'", script);
         Assert.Contains($"'{job.RaspberryPi.PasswordHash}'", script);
         Assert.Contains("set_wlan 'Zuhause'", script);
-        Assert.Contains("rm -f /boot/firmware/firstrun.sh", script);
+        Assert.Contains("\nrm -f /boot/firstrun.sh\nsed -i 's| systemd.run.*||g' /boot/cmdline.txt\nexit 0\n", script); // the words imager_fixup looks for
         Assert.DoesNotContain("geheim123", script);
         var cmdline = Read(fat, "cmdline.txt");
-        Assert.EndsWith(" systemd.run=/boot/firmware/firstrun.sh systemd.run_success_action=reboot systemd.unit=kernel-command-line.target\n", cmdline);
+        Assert.EndsWith(" cfg80211.ieee80211_regdom=DE systemd.run=/boot/firstrun.sh systemd.run_success_action=reboot systemd.unit=kernel-command-line.target\n", cmdline);
         Assert.Single(cmdline.Split('\n', StringSplitOptions.RemoveEmptyEntries));
         Assert.Equal("hallo", Read(fat, @"thixflash\hello.txt"));
         Assert.Single(HistoryService.List(), entry => entry.Kind == JobKind.Write && entry.Success && entry.Sha256 == result.Sha256);
@@ -211,8 +232,7 @@ public sealed class CoreTests : IDisposable
     public async Task A_newer_raspberry_pi_os_gets_its_setup_through_cloud_init()
     {
         var image = Path.Combine(_data.Folder, "2025-12-04-raspios-trixie-arm64.img.gz");
-        SampleData.CreatePiImage(image);
-        RewriteIssue(image, "Raspberry Pi reference 2025-12-04\n");
+        SampleData.CreatePiImage(image, hasCloudInit: true);
         var card = _data.AddDrive("card", 128 * MiB);
         var result = await FlashService.RunAsync(FlashService.PrepareWrite(new WriteRequest
         {
@@ -229,12 +249,94 @@ public sealed class CoreTests : IDisposable
         Assert.StartsWith("#cloud-config", userData);
         Assert.Contains("hostname: \"kueche\"", userData);
         Assert.Contains("passwd: \"$6$", userData);
-        Assert.Contains("enable_ssh: true", userData);
+        Assert.Contains("user:\n  name: \"anna\"", userData);
+        Assert.Contains("  sudo: null\n", userData);
+        Assert.Contains("systemctl enable --now ssh", userData);
+        Assert.DoesNotContain("rpi:", userData);
         var network = Read(fat, "network-config");
         Assert.Contains("\"Zuhause\":", network);
         Assert.Contains($"password: \"{ShaCrypt.WifiKey("Zuhause", "wlanpasswort")}\"", network);
         Assert.False(fat.FileExists("firstrun.sh"));
-        Assert.DoesNotContain("systemd.run", Read(fat, "cmdline.txt"));
+        Assert.DoesNotContain("renderer", network);
+        Assert.Contains("eth0:", network);
+
+        // cloud-init knows the card by its instance: the same in meta-data and on the command line of the kernel
+        var cmdline = Read(fat, "cmdline.txt");
+        Assert.DoesNotContain("systemd.run", cmdline);
+        var instance = Read(fat, "meta-data").Replace("instance-id: ", "").Trim();
+        Assert.StartsWith("thixflash-", instance);
+        Assert.EndsWith($" cfg80211.ieee80211_regdom=DE ds=nocloud;i={instance}\n", cmdline);
+    }
+
+    [Fact]
+    public void The_raspberry_pi_setup_writes_every_choice_of_the_imager_in_the_format_of_the_system()
+    {
+        const string Key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA anna@pc";
+        var options = new RaspberryPiOptions
+        {
+            IsEnabled = true, HostName = "werkstatt", UserName = "anna", Password = "geheim123", PasswordlessSudo = true, EnableSsh = true, SshKeysOnly = true, SshPublicKeys = Key + "\r\n",
+            WifiName = "Zu\"Hause", WifiPassword = "wlan\"pass\\wort", WifiSecurity = PiWifiSecurity.Wpa3Only, WifiHidden = true, WifiCountry = "at", ConnectToken = "rpuak_23456789ABCDEFGHJKLMNPQR",
+            EnableI2c = true, EnableSpi = true, EnableOneWire = true, Serial = PiSerial.Hardware, EnableUsbGadget = true,
+        };
+        var trixie = RaspberryPiSetup.Build(RaspberryPiService.Prepare(options, PiSetupFormat.CloudInitPi)).Files;
+        var userData = trixie["user-data"];
+        Assert.Contains("rpi:\n  enable_usb_gadget: true\n  interfaces:\n    i2c: true\n    spi: true\n    onewire: true\n    serial:\n      console: false\n      hardware: true\n", userData);
+        Assert.Contains($"  ssh_authorized_keys:\n    - \"{Key}\"\n  sudo: ALL=(ALL) NOPASSWD:ALL\nssh_pwauth: false\n", userData);
+        Assert.Contains("rpuak_23456789ABCDEFGHJKLMNPQR", userData);
+        Assert.DoesNotContain("avahi", userData);
+        Assert.DoesNotContain("geheim123", userData);
+        Assert.Contains("        \"Zu\\\"Hause\":\n          hidden: true\n          auth:\n            key-management: sae\n            password: \"wlan\\\"pass\\\\wort\"\n", trixie["network-config"]);
+
+        // Ubuntu Server: no part of the Raspberry Pi's own, but avahi for name.local
+        var ubuntu = RaspberryPiSetup.Build(RaspberryPiService.Prepare(options with { WifiSecurity = PiWifiSecurity.Open, WifiPassword = "" }, PiSetupFormat.CloudInit)).Files;
+        Assert.DoesNotContain("rpi:", ubuntu["user-data"]);
+        Assert.DoesNotContain("rpuak_", ubuntu["user-data"]);
+        Assert.Contains("avahi-daemon", ubuntu["user-data"]);
+        Assert.Contains("key-management: none", ubuntu["network-config"]);
+
+        // Bookworm: the keys before the user (its home moves along), the interfaces with raspi-config, no gadget and no Connect
+        var script = RaspberryPiSetup.Build(RaspberryPiService.Prepare(options, PiSetupFormat.Script)).Files["firstrun.sh"];
+        Assert.True(script.IndexOf($"enable_ssh -k '{Key}'", StringComparison.Ordinal) is > 0 and var ssh && ssh < script.IndexOf("userconf", StringComparison.Ordinal));
+        Assert.Contains("set_wlan -h -p 'Zu\"Hause' 'wlan\"pass\\wort' 'AT'", script);
+        Assert.Contains("key-mgmt=sae", script);
+        Assert.Contains("raspi-config nonint do_i2c 0\nraspi-config nonint do_spi 0\nraspi-config nonint do_onewire 0\nraspi-config nonint do_serial_cons 1\nraspi-config nonint do_serial_hw 0\n", script);
+        Assert.DoesNotContain("rpuak_", script);
+        Assert.DoesNotContain('\r', script);
+    }
+
+    [Fact]
+    public void The_setup_of_the_last_card_is_offered_again_without_its_connect_key()
+    {
+        Assert.True(RaspberryPiService.Suggested().IsEnabled);
+        Assert.Equal("", RaspberryPiService.Suggested().UserName);
+        var options = RaspberryPiService.Suggested() with { HostName = "pi1", UserName = "anna", Password = "geheim123", WifiName = "Zuhause", WifiPassword = "wlanpasswort", ConnectToken = "rpuak_23456789ABCDEFGHJKLMNPQR" };
+        RaspberryPiService.Remember(options);
+        Assert.Equal(options with { ConnectToken = "" }, RaspberryPiService.Suggested());
+        var settings = File.ReadAllText(AppPaths.SettingsFile);
+        Assert.DoesNotContain("geheim123", settings);
+        Assert.DoesNotContain("wlanpasswort", settings);
+        Assert.DoesNotContain("rpuak_", settings);
+
+        // another setting changed: the setup stays
+        SettingsService.Update(current => current with { NotifyWhenDone = false });
+        Assert.Equal("pi1", RaspberryPiService.Suggested().HostName);
+        Assert.Contains("Europe/Berlin", RaspberryPiService.TimeZones);
+        Assert.All(RaspberryPiService.KeyboardLayouts, layout => RaspberryPiService.Check(options with { KeyboardLayout = layout }, requirePasswords: true));
+        Assert.All(RaspberryPiService.TimeZones, zone => RaspberryPiService.Check(options with { TimeZone = zone }, requirePasswords: true));
+    }
+
+    [Fact]
+    public void Public_ssh_keys_come_from_a_file_and_a_private_one_is_refused()
+    {
+        const string Key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA anna@pc";
+        var folder = Directory.CreateDirectory(Path.Combine(_data.Folder, "ssh")).FullName;
+        RaspberryPiService.KeyFolderForTests = folder;
+        Assert.Equal("", RaspberryPiService.PublicKeysOfThisComputer());
+        File.WriteAllText(Path.Combine(folder, "id_ed25519.pub"), Key + "\r\n");
+        File.WriteAllText(Path.Combine(folder, "id_ed25519"), "-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n");
+        Assert.Equal(Key, RaspberryPiService.PublicKeysOfThisComputer());
+        Assert.Equal(Key, RaspberryPiService.ReadPublicKeys(Path.Combine(folder, "id_ed25519.pub")));
+        Assert.Contains("private", Assert.Throws<BusinessException>(() => RaspberryPiService.ReadPublicKeys(Path.Combine(folder, "id_ed25519"))).Message);
     }
 
     [Fact]
@@ -537,6 +639,9 @@ public sealed class CoreTests : IDisposable
         Assert.Equal("PiPassword", Refused(new WriteRequest { DriveId = stick.Id, ImagePath = pi, RaspberryPi = new RaspberryPiOptions { IsEnabled = true, UserName = "anna" } }).Field);
         Assert.Equal("WifiPassword", Refused(new WriteRequest { DriveId = stick.Id, ImagePath = pi, RaspberryPi = new RaspberryPiOptions { IsEnabled = true, WifiName = "Zuhause", WifiPassword = "kurz" } }).Field);
         Assert.Equal("SshPublicKeys", Refused(new WriteRequest { DriveId = stick.Id, ImagePath = pi, RaspberryPi = new RaspberryPiOptions { IsEnabled = true, EnableSsh = true, SshPublicKeys = "kein schlüssel" } }).Field);
+        Assert.Equal("PiUserName", Refused(new WriteRequest { DriveId = stick.Id, ImagePath = pi, RaspberryPi = new RaspberryPiOptions { IsEnabled = true, EnableSsh = true } }).Field);
+        Assert.Equal("ConnectToken", Refused(new WriteRequest { DriveId = stick.Id, ImagePath = pi, RaspberryPi = new RaspberryPiOptions { IsEnabled = true, ConnectToken = "abc" } }).Field);
+        Assert.Equal("RaspberryPi", Refused(new WriteRequest { DriveId = stick.Id, ImagePath = pi, CatalogInitFormat = "none", RaspberryPi = new RaspberryPiOptions { IsEnabled = true } }).Field);
         Assert.Equal("Files", Refused(new WriteRequest { DriveId = stick.Id, ImagePath = linux, Mode = WriteMode.Raw, Files = [new InjectedFile { TargetPath = "a.txt", ContentBase64 = "YQ==" }] }).Field);
         Assert.Equal("Files", Refused(new WriteRequest { DriveId = stick.Id, ImagePath = linux, Mode = WriteMode.Files, Files = [new InjectedFile { TargetPath = "../a.txt", ContentBase64 = "YQ==" }] }).Field);
 
@@ -1051,12 +1156,7 @@ public sealed class CoreTests : IDisposable
     [Fact]
     public void The_setup_style_follows_the_system_on_the_card()
     {
-        Assert.Equal(PiSetupStyle.FirstRunScript, PiSystem.FromOsRelease("ID=debian\nVERSION_ID=\"12\"\nVERSION_CODENAME=bookworm\n").Style);
-        Assert.Equal("/boot/firmware", PiSystem.FromOsRelease("ID=debian\nVERSION_ID=\"12\"\n").BootFolder);
-        Assert.Equal("/boot", PiSystem.FromOsRelease("ID=raspbian\nVERSION_ID=\"11\"\nVERSION_CODENAME=bullseye\n").BootFolder);
-        Assert.Equal(PiSetupStyle.CloudInit, PiSystem.FromOsRelease("ID=debian\nVERSION_ID=\"13\"\nVERSION_CODENAME=trixie\n").Style);
-        Assert.Equal(PiSetupStyle.CloudInit, PiSystem.FromOsRelease("ID=ubuntu\nVERSION_ID=\"24.04\"\n").Style);
-        Assert.Equal("console=tty1 root=x quiet systemd.run=/boot/firstrun.sh\n", RaspberryPiSetup.ExtendCmdline("console=tty1 root=x quiet systemd.run=/old.sh\r\n", " systemd.run=/boot/firstrun.sh"));
+        Assert.Equal("console=tty1 root=x quiet systemd.run=/boot/firstrun.sh\n", RaspberryPiSetup.ExtendCmdline("console=tty1 root=x quiet systemd.run=/old.sh ds=nocloud;i=rpi-imager-1 cfg80211.ieee80211_regdom=GB\r\n", " systemd.run=/boot/firstrun.sh"));
         Assert.Equal("'it'\"'\"'s'", RaspberryPiSetup.Quote("it's"));
     }
 
@@ -1173,26 +1273,5 @@ public sealed class CoreTests : IDisposable
     {
         using var reader = new StreamReader(fat.OpenFile(path, FileMode.Open, FileAccess.Read));
         return reader.ReadToEnd();
-    }
-
-    /// <summary>Changes issue.txt in the boot partition of a packed Raspberry Pi image (another release date).</summary>
-    private static void RewriteIssue(string gzImage, string issue)
-    {
-        var raw = new MemoryStream();
-        using (var input = new GZipStream(File.OpenRead(gzImage), CompressionMode.Decompress))
-        {
-            input.CopyTo(raw);
-        }
-
-        var boot = PartitionReader.Read(raw).First(partition => partition.IsFatLike);
-        using (var fat = new FatFileSystem(new SubStream(raw, boot.Start, boot.Length)))
-        {
-            using var stream = fat.OpenFile("issue.txt", FileMode.Create, FileAccess.ReadWrite);
-            stream.Write(Encoding.ASCII.GetBytes(issue));
-        }
-
-        raw.Position = 0;
-        using var output = new GZipStream(File.Create(gzImage), CompressionLevel.Fastest);
-        raw.CopyTo(output);
     }
 }
