@@ -24,6 +24,7 @@ the ISO from the download folder.
 (ov-df.microsoft.com) – what Fido/Rufus do – and ThixFlash does not get around bot protection.
 **MatCloud** (the cloud of all Thix apps, sibling repository `../MatCloud`, app id `flash`, the **general sync**, no module of its own)
 keeps the profiles the same on every device. UI in **German and English** (MatDesign docs/LANGUAGES.md): the system decides, the setting Sprache/Language (Einstellungen › Allgemein) overrides it at the next start; code, comments and identifiers English.
+The sign-in at MatCloud starts with `https://matcloud.info` (`SyncService.DefaultServerUrl`) while no cloud was used yet; the address used before stays, also after signing out.
 
 Stack: **.NET 10**, C#. Desktop: **Avalonia 11.3** with **MatDesktop** (the desktop toolkit of MatDesign: Fluent in the colours of the tokens,
 title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite), **LTRData.DiscUtils** (FAT, ISO 9660, UDF: reading ISOs, building FAT32
