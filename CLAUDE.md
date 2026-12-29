@@ -4,7 +4,7 @@ Guidance for working in this repository. Keep it in sync with the code: update i
 
 ## What ThixFlash is
 
-**USB sticks and SD cards for Windows and macOS** – an alternative to Rufus, balenaEtcher, Win32 Disk Imager and the Raspberry Pi Imager, as simple
+**USB sticks and SD cards for Windows, macOS and Linux** – an alternative to Rufus, balenaEtcher, Win32 Disk Imager and the Raspberry Pi Imager, as simple
 as Rufus (desktop app with a window and – with "Anwendung ins Tray minimieren", off by default – a tray / menu bar icon): any image onto a stick, card or external disk (`.iso`, `.img`, also packed as xz,
 gz, zip, bzip2, zstd), **Windows installers** as FAT32 sticks with Rufus' **Windows options** (autounattend.xml: no TPM/Secure Boot/RAM check, no
 Microsoft account, local account, regional settings, privacy, BitLocker, licence) and **Windows To Go** (Windows only), **Linux ISOs** byte for byte
@@ -66,6 +66,11 @@ DESK, TRAY and SETUP. The scaffolding (setup, updates, autostart, tray, self tes
 - `THIXFLASH_DATA_DIR=<folder>` runs an own instance with its own data.
 - `scripts/package-macos.sh` builds `ThixFlash.app` (Dock icon, usage descriptions for Documents/Downloads/removable volumes, ad-hoc signature),
   the update zip and the dmg.
+- **Linux** (x86-64): `scripts/package-linux.sh` builds `ThixFlash-linux-x64.tar.gz` with its `install.sh` (no root, `~/.local/opt/ThixFlash`;
+  the app's own values in `scripts/linux-app.conf`), `scripts/smoke-linux.sh` installs and starts it on an empty desktop in the CI job `linux`.
+  `LinuxDrives` formats with `sfdisk` and `mkfs.*`, rights come from `pkexec`; big Windows images need `wimtools`. The three scripts and
+  `LinuxApp.cs`, `LinuxDisks.cs` are COPIES from MatLauncher (`tools/linux`; package, places and limits: its docs/LINUX.md): never edit them
+  here, change them there and run `node tools/linux/copy.mjs ../ThixFlash`.
 
 ## Map
 
@@ -182,7 +187,7 @@ tests/ThixFlash.Tests  CoreTests, SyncTests, UiTests, PlatformTests; FakeCloud =
 - Branches: `main` = release, `dev` = nightly. **Commits are authored by Matthias Schmoldt only – no co-author trailers, no other
   names, no "generated with" lines.**
 - `.github/workflows/desktop.yml`: Windows (test, publish win-x64 single file = `ThixFlashSetup.exe`, self test), macOS (test, publish
-  osx-arm64 + osx-x64, `package-macos.sh` → dmg/zip), publish (manifest `thixflash-update.json` with `installer`, rolling releases
+  osx-arm64 + osx-x64, `package-macos.sh` → dmg/zip), Linux (test, publish linux-x64, `package-linux.sh` → tar.gz, `smoke-linux.sh`), publish (manifest `thixflash-update.json` with `installer`, rolling releases
   `release-channel` / `nightly-channel`, versioned release `v<version>` on main). GitHub Actions must be enabled for the repository
   (Settings › Actions › General) before the first push builds anything; `gh workflow run desktop.yml --ref dev` works before that.
 - MatCloud knows the app id `flash` since contract 1.14.0 (merged into MatCloud main and dev on 2.12.2026, live on cloud.thixapps.de).
