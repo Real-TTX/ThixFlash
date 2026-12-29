@@ -250,7 +250,7 @@ public sealed class FormatForm : UserControl
         AutomationProperties.SetName(_fileSystem, T("Dateisystem", "File system"));
         AutomationProperties.SetName(_label, T("Name", "Name"));
         var systems = new List<FormatFileSystem> { FormatFileSystem.Fat32, FormatFileSystem.ExFat };
-        if (OperatingSystem.IsWindows())
+        if (!OperatingSystem.IsMacOS())
         {
             systems.Add(FormatFileSystem.Ntfs);
         }
