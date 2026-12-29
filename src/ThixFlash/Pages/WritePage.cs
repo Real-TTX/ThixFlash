@@ -187,6 +187,7 @@ public sealed class WritePage : UserControl, IFlashPage
         titleRow.Children.Add(new StackPanel
         {
             Spacing = 4,
+            Margin = new Thickness(0, 0, 24, 0),
             Children =
             {
                 new TextBlock { Text = T("Stick erstellen", "Create stick") }.Themed("MatText.PageTitle"),
