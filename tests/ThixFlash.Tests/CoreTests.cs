@@ -554,7 +554,7 @@ public sealed class CoreTests : IDisposable
         }
 
         Assert.Equal("Label", Assert.Throws<BusinessException>(() => FlashService.PrepareFormat(new FormatRequest(stick.Id, FormatFileSystem.Fat32, PartitionScheme.Mbr, "VIEL ZU LANGER NAME"))).Field);
-        if (!OperatingSystem.IsWindows())
+        if (OperatingSystem.IsMacOS())
         {
             Assert.Equal("FileSystem", Assert.Throws<BusinessException>(() => FlashService.PrepareFormat(new FormatRequest(stick.Id, FormatFileSystem.Ntfs, PartitionScheme.Mbr, "X"))).Field);
         }

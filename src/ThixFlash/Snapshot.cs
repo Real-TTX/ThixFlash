@@ -134,8 +134,8 @@ internal static class Snapshot
             // the folders of a typical installation, not of this machine
             SettingsService.Update(settings => settings with
             {
-                BackupFolder = OperatingSystem.IsMacOS() ? "/Users/anna/Documents/ThixFlash" : @"C:\Users\Anna\Documents\ThixFlash",
-                DownloadFolder = OperatingSystem.IsMacOS() ? "/Users/anna/Downloads" : @"C:\Users\Anna\Downloads",
+                BackupFolder = OperatingSystem.IsMacOS() ? "/Users/anna/Documents/ThixFlash" : OperatingSystem.IsLinux() ? "/home/anna/Documents/ThixFlash" : @"C:\Users\Anna\Documents\ThixFlash",
+                DownloadFolder = OperatingSystem.IsMacOS() ? "/Users/anna/Downloads" : OperatingSystem.IsLinux() ? "/home/anna/Downloads" : @"C:\Users\Anna\Downloads",
                 // the setting Language is the one the pictures are drawn in (the row shows it chosen, without "Restart now")
                 Language = MatDesktop.MatLanguage.Setting,
             });
