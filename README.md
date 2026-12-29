@@ -2,7 +2,7 @@
 
 # ThixFlash
 
-USB-Sticks und SD-Karten erstellen – so einfach wie Rufus, für Windows und macOS (C#, Avalonia mit MatDesktop). Eine Alternative zu Rufus,
+USB-Sticks und SD-Karten erstellen – so einfach wie Rufus, für Windows, macOS und Linux (C#, Avalonia mit MatDesktop). Eine Alternative zu Rufus,
 balenaEtcher, Win32 Disk Imager und dem Raspberry Pi Imager:
 
 - **Jedes Image** auf Stick, Karte oder externes Laufwerk: `.iso`, `.img`, `.raw` – auch gepackt als `.xz`, `.gz`, `.zip`, `.bz2`, `.zst` (wird beim Schreiben entpackt)
@@ -95,6 +95,7 @@ Fertige Builds liegen unter [Releases](https://github.com/Real-TTX/ThixFlash/rel
 
 - **Windows:** `ThixFlashSetup.exe` installiert ThixFlash ohne Administratorrechte für dein Benutzerkonto nach `%LocalAppData%\Programs\ThixFlash`. Die Exe ist zugleich ihr eigenes Setup: Starten installiert oder aktualisiert, „Installierte Apps“ deinstalliert.
 - **macOS:** `ThixFlash-macOS-arm64.dmg` (Apple Silicon) oder `ThixFlash-macOS-x64.dmg` (Intel) öffnen und ThixFlash in „Programme“ ziehen.
+- **Linux** (x64): `ThixFlash-linux-x64.tar.gz` entpacken und `./install.sh` starten – ohne Root-Rechte; `./install.sh --remove` entfernt es wieder.
 
 Das Setup fragt nach einem Autostart bei der Anmeldung und nach „Anwendung ins Tray minimieren“ – beides ist zunächst aus, Einstellungen ›
 Allgemein ändert es jederzeit. Ist „Anwendung ins Tray minimieren“ an, hat ThixFlash ein Symbol im Infobereich beziehungsweise in der Menüleiste:
