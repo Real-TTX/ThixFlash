@@ -51,7 +51,7 @@ public static class DriveService
         return Offered;
     }
 
-    /// <summary>Every drive of the system (Windows: the physical drives, macOS: the physical disks of diskutil).</summary>
+    /// <summary>Every drive of the system (Windows: the physical drives, macOS: the physical disks of diskutil, Linux: those of lsblk).</summary>
     public static IReadOnlyList<TargetDrive> ListAll()
     {
         if (ListForTests is { } fake)
@@ -70,8 +70,13 @@ public static class DriveService
             {
                 return MacDisks.List();
             }
+
+            if (OperatingSystem.IsLinux())
+            {
+                return LinuxDrives.List();
+            }
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or System.Xml.XmlException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or System.Xml.XmlException or System.Text.Json.JsonException or System.ComponentModel.Win32Exception)
         {
             Log.Warning($"Listing the drives failed: {exception.Message}");
         }
@@ -155,6 +160,18 @@ public static class DriveService
 
             var script = string.Join("; ", letters.Select(letter => $"(New-Object -ComObject Shell.Application).Namespace(17).ParseName('{letter}').InvokeVerb('Eject')"));
             result = await ProcessRunner.RunAsync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script]);
+        }
+        else if (OperatingSystem.IsLinux())
+        {
+            var problem = await Task.Run(() => LinuxDisks.List().FirstOrDefault(disk => disk.Id == drive.Id) is { } disk ? LinuxDisks.Eject(disk) : null);
+            if (problem is not null)
+            {
+                throw new BusinessException(F("Das Auswerfen hat nicht geklappt: {0}", "Ejecting did not work: {0}", problem));
+            }
+
+            await Task.Delay(800);
+            Refresh();
+            return;
         }
         else
         {

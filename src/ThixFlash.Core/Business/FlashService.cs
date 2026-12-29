@@ -264,9 +264,9 @@ public static partial class FlashService
             throw new BusinessException(T("Diese Auswahl gibt es nicht.", "This choice does not exist."), "FileSystem");
         }
 
-        if (request.FileSystem == FormatFileSystem.Ntfs && !OperatingSystem.IsWindows())
+        if (request.FileSystem == FormatFileSystem.Ntfs && OperatingSystem.IsMacOS())
         {
-            throw new BusinessException(T("NTFS legt nur Windows an – wähle exFAT oder FAT32.", "Only Windows creates NTFS – choose exFAT or FAT32."), "FileSystem");
+            throw new BusinessException(T("NTFS kann macOS nicht anlegen – wähle exFAT oder FAT32.", "macOS cannot create NTFS – choose exFAT or FAT32."), "FileSystem");
         }
 
         if (request.Label.Trim().Length > 11 && request.FileSystem == FormatFileSystem.Fat32)

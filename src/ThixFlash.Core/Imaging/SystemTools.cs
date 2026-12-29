@@ -10,7 +10,7 @@ using ThixFlash.Core.Models;
 namespace ThixFlash.Core.Imaging;
 
 /// <summary>
-/// exFAT and NTFS come from the tools of the system: Windows diskpart, macOS diskutil (NTFS only on Windows). FAT32 is ThixFlash's own
+/// exFAT and NTFS come from the tools of the system: Windows diskpart, macOS diskutil, Linux mkfs.exfat and mkfs.ntfs (NTFS not on macOS). FAT32 is ThixFlash's own
 /// (FlashEngine.CreateFatVolume) – it has no 32-GB limit like Windows' format.
 /// </summary>
 internal static class SystemFormatter
@@ -41,6 +41,13 @@ internal static class SystemFormatter
 
             MacDisks.EraseDisk(target.Id, "ExFAT", label, scheme == PartitionScheme.Gpt ? "GPT" : "MBR");
             log($"{target.Id} erased as exFAT");
+            return;
+        }
+
+        if (OperatingSystem.IsLinux() && target is LinuxDiskTarget)
+        {
+            LinuxDisks.TakeApart(target.Id);
+            LinuxDrives.Erase(target.Id, fileSystem == FormatFileSystem.Ntfs, scheme == PartitionScheme.Gpt, label, log);
             return;
         }
 

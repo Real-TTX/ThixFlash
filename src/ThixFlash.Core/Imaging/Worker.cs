@@ -192,7 +192,7 @@ internal static class Elevation
         var pipeName = OperatingSystem.IsWindows() ? $"thixflash-{Guid.NewGuid():N}" : Path.Combine("/tmp", $"thixflash-{Guid.NewGuid():N}");
         var options = PipeOptions.Asynchronous | (OperatingSystem.IsWindows() ? PipeOptions.CurrentUserOnly : PipeOptions.None);
         await using var server = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, options);
-        progress.Report(new JobProgress(JobPhase.Preparing, 0, 0, 0, OperatingSystem.IsMacOS()
+        progress.Report(new JobProgress(JobPhase.Preparing, 0, 0, 0, !OperatingSystem.IsWindows()
             ? T("Bitte das Passwort eingeben …", "Please enter your password …")
             : T("Bitte die Rückfrage von Windows bestätigen …", "Please confirm the Windows prompt …")));
         Process? worker;
@@ -275,6 +275,11 @@ internal static class Elevation
                 ? $"\"{Path.Combine(AppContext.BaseDirectory, "ThixFlash.dll")}\" {WorkerHost.Argument} {pipeName}"
                 : $"{WorkerHost.Argument} {pipeName}";
             return Process.Start(startInfo);
+        }
+
+        if (OperatingSystem.IsLinux())
+        {
+            return Infrastructure.Disks.LinuxDisks.StartAsRoot(WorkerHost.Argument, pipeName);
         }
 
         var command = $"{ShellQuote(program)} {WorkerHost.Argument} {ShellQuote(pipeName)} >/dev/null 2>&1";

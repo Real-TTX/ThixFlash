@@ -32,9 +32,9 @@ internal abstract class DiskTarget : IDisposable
     {
     }
 
-    /// <summary>A device of the system (\\.\PhysicalDriveN, /dev/diskN) – anything else is an image file.</summary>
+    /// <summary>A device of the system (\\.\PhysicalDriveN, /dev/diskN, /dev/sdX) – anything else is an image file.</summary>
     public static bool IsDeviceId(string id) =>
-        id.StartsWith(@"\\.\PhysicalDrive", StringComparison.OrdinalIgnoreCase) || System.Text.RegularExpressions.Regex.IsMatch(id, @"^/dev/disk\d+$");
+        id.StartsWith(@"\\.\PhysicalDrive", StringComparison.OrdinalIgnoreCase) || System.Text.RegularExpressions.Regex.IsMatch(id, @"^/dev/disk\d+$") || LinuxDisks.IsDevice(id);
 
     public static DiskTarget For(string id, long fileSize = 0)
     {
@@ -46,6 +46,11 @@ internal abstract class DiskTarget : IDisposable
         if (OperatingSystem.IsMacOS() && MacDisks.IsDevice(id))
         {
             return new MacDiskTarget(id);
+        }
+
+        if (OperatingSystem.IsLinux() && LinuxDisks.IsDevice(id))
+        {
+            return new LinuxDiskTarget(id);
         }
 
         return new FileDiskTarget(id, fileSize);

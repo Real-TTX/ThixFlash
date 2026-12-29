@@ -16,11 +16,13 @@ internal static partial class WimSplitter
     /// <summary>The program that splits, or null (then a message says what to install).</summary>
     public static string? Tool() => OperatingSystem.IsWindows()
         ? Path.Combine(Environment.SystemDirectory, "dism.exe") is var dism && File.Exists(dism) ? dism : null
-        : ProcessRunner.Find("wimlib-imagex", "/opt/homebrew/bin/wimlib-imagex", "/usr/local/bin/wimlib-imagex");
+        : ProcessRunner.Find("wimlib-imagex", "/opt/homebrew/bin/wimlib-imagex", "/usr/local/bin/wimlib-imagex", "/usr/bin/wimlib-imagex");
 
     public static string MissingToolMessage => OperatingSystem.IsWindows()
         ? T("DISM fehlt auf diesem Computer – ohne ihn lässt sich die install.wim (über 4 GB) nicht teilen.",
             "DISM is missing on this computer – without it the install.wim (over 4 GB) cannot be split.")
+        : OperatingSystem.IsLinux() ? T("Die install.wim ist größer als 4 GB und muss geteilt werden. Dafür fehlt wimlib: Installiere das Paket „wimtools“ und starte erneut.",
+            "The install.wim is larger than 4 GB and has to be split. wimlib is missing for this: install the package “wimtools” and start again.")
         : T("Die install.wim ist größer als 4 GB und muss geteilt werden. Dafür braucht ThixFlash wimlib: im Terminal „brew install wimlib“ ausführen und erneut starten.",
             "The install.wim is larger than 4 GB and has to be split. ThixFlash needs wimlib for this: run “brew install wimlib” in Terminal and start again.");
 
