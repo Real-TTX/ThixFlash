@@ -46,6 +46,11 @@ DESK, TRAY and SETUP. The scaffolding (setup, updates, autostart, tray, self tes
   (two computers against `FakeCloud`: profiles shared, passwords/paths/history never), `UiTests` (the write page and its options, writing from the
   page, "Images herunterladen" and Windows from the browser, a profile from the page, every page light/dark with the keys, formatting, backup +
   restore, snapshot, word mark, version, tray, colours, the copies), `LanguageTests` (English: every page and form without a German word) and `PlatformTests` (setup, autostart, updates, the install options with `--minimize-to-tray`); `UiTests` also turns "Anwendung ins Tray minimieren" on and off (the tray icon, closing hides or ends). `THIXFLASH_SCREENSHOTS=<folder>` keeps the screenshots. Tests take about 2 minutes. `THIXFLASH_LIVE_CATALOG=1` lets `Live_every_product_of_the_catalog_finds_its_versions_at_its_source` read every source of catalog/images.json for real (no image downloaded) – run it after changing the catalog.
+- **UI tests** (`[AvaloniaFact]`) run on the UI thread, so the app goes on only when the test lets it: through `Settle`, `WaitUntil` and `RunFor` of `UiLoop`
+  (`using static ThixFlash.Tests.UiLoop;`), never through a pump of their own. `Dispatcher.RunJobs` looks at the timers only after a job it ran: in a window
+  at rest no `DispatcherTimer` fired. `TestData` begins and ends every test: it waits until the app of the UI test before is gone, and closes the windows a
+  test left (`UiTestApp`; `UiTestAppTests` holds both). Every step that runs tests has `timeout-minutes` and `--blame-hang-timeout` (`WorkflowTests`): a test
+  that hangs is named and ends the job.
 - **Snapshots:** `dotnet run --project src/ThixFlash -- --snapshot docs/images [--language en]` draws every window headless (light, dark, 1x, natural size) with
   `SampleData` (a Windows 11 ISO with install.wim and editions, a hybrid Ubuntu ISO, a packed Raspberry Pi OS image, an Unraid 7.4.1 zip – small
   but real files; drives
