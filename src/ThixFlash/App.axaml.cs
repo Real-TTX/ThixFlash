@@ -85,6 +85,13 @@ public partial class App : Application
             return;
         }
 
+        _ = StartAsync(args);
+    }
+
+    /// <summary>On Linux a closed keyring asks for its password first; everywhere else this starts at once.</summary>
+    private async Task StartAsync(string[] args)
+    {
+        await SecretService.UnlockAsync();
         Start(args);
     }
 

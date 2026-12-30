@@ -8,20 +8,27 @@ namespace ThixFlash.Core.Business;
 /// </summary>
 internal static class SecretService
 {
+    /// <summary>
+    /// Linux: a computer that signs in without a password has a closed keyring. It asks for its password before the window comes, whose pages show the setups with
+    /// their passwords. Has ended already when there is nothing to ask for.
+    /// </summary>
+    public static Task UnlockAsync() =>
+        SettingsService.Get().ProtectedSecrets.Keys.FirstOrDefault(TokenStore.IsLocked) is { } key ? TokenStore.UnlockAsync(key) : Task.CompletedTask;
+
     public static void Save(string key, string secret)
     {
         var protectedValue = TokenStore.Save(key, secret);
         SettingsService.UpdateSecrets(secrets => new Dictionary<string, string>(secrets) { [key] = protectedValue });
     }
 
-    /// <summary>Saves a secret; an empty one is forgotten.</summary>
+    /// <summary>Saves a secret; an empty one is forgotten – not one in a closed keyring, which the form could not show.</summary>
     public static void SaveOrForget(string key, string secret)
     {
         if (secret.Length > 0)
         {
             Save(key, secret);
         }
-        else
+        else if (!TokenStore.IsLocked(key))
         {
             Forget(key);
         }
