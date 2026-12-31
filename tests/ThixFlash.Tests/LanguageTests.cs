@@ -2,15 +2,14 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.LogicalTree;
-using Avalonia.Threading;
 using Avalonia.VisualTree;
 using MatDesktop;
 using ThixFlash.Core.Business;
 using ThixFlash.Core.Models;
 using ThixFlash.Pages;
+using static ThixFlash.Tests.UiLoop;
 
 namespace ThixFlash.Tests;
 
@@ -284,19 +283,6 @@ public sealed partial class LanguageTests : IDisposable
 
         task.GetAwaiter().GetResult();
         Settle(top, false);
-    }
-
-    private static void Settle(TopLevel top, bool longer)
-    {
-        for (var round = 0; round < (longer ? 30 : 8); round++)
-        {
-            Dispatcher.UIThread.RunJobs();
-            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-            Thread.Sleep(longer ? 30 : 15);
-        }
-
-        Dispatcher.UIThread.RunJobs();
-        top.UpdateLayout();
     }
 
     /// <summary>What a person reads or hears in a window, as it is drawn now.</summary>

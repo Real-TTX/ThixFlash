@@ -46,6 +46,7 @@ internal sealed class TestData : IDisposable
 {
     public TestData()
     {
+        UiTestApp.BeginTest();
         Folder = Path.Combine(Path.GetTempPath(), "thixflash-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Folder);
         FlashStore.Close();
@@ -87,6 +88,18 @@ internal sealed class TestData : IDisposable
     public List<(string Action, string Path)> Actions { get; } = [];
 
     public void Dispose()
+    {
+        try
+        {
+            UiTestApp.CloseWindows();
+        }
+        finally
+        {
+            Restore();
+        }
+    }
+
+    private void Restore()
     {
         SyncService.Stop();
         ProcessRunner.ForTests = null;

@@ -4,7 +4,6 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.LogicalTree;
-using Avalonia.Threading;
 using DiscUtils.Fat;
 using DiscUtils.Streams;
 using MatDesktop;
@@ -14,19 +13,9 @@ using ThixFlash.Core.Infrastructure;
 using ThixFlash.Core.Models;
 using ThixFlash.Controls;
 using ThixFlash.Pages;
-
-[assembly: AvaloniaTestApplication(typeof(ThixFlash.Tests.UiTestApp))]
+using static ThixFlash.Tests.UiLoop;
 
 namespace ThixFlash.Tests;
-
-/// <summary>The real app (App.axaml, themes, pages) rendered headless with Skia: real pixels, no screen needed.</summary>
-public static class UiTestApp
-{
-    public static AppBuilder BuildAvaloniaApp() =>
-        AppBuilder.Configure<App>()
-            .UseSkia()
-            .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
-}
 
 /// <summary>
 /// The main window driven like a user would (an image chosen, the options that apply, writing onto an image file standing in for a stick, the
@@ -687,29 +676,6 @@ public sealed class UiTests
 
         task.GetAwaiter().GetResult();
         Settle(window);
-    }
-
-    /// <summary>Runs the dispatcher until the condition holds (background work), at most half a minute.</summary>
-    private static void WaitUntil(Window window, Func<bool> condition)
-    {
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        while (!condition() && watch.Elapsed < TimeSpan.FromSeconds(30))
-        {
-            Settle(window);
-        }
-    }
-
-    private static void Settle(Window window, bool waitLonger = false)
-    {
-        for (var round = 0; round < (waitLonger ? 30 : 8); round++)
-        {
-            Dispatcher.UIThread.RunJobs();
-            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-            Thread.Sleep(waitLonger ? 30 : 15);
-        }
-
-        Dispatcher.UIThread.RunJobs();
-        window.UpdateLayout();
     }
 
     /// <summary>The control and every logical parent are visible (IsEffectivelyVisible lags behind for a control that was never laid out).</summary>

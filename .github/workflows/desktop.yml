@@ -118,7 +118,8 @@ jobs:
       # Business layer and engine against image files, sync against an in-memory cloud and the UI rendered headless.
 
       - name: Test
-        run: dotnet test tests/ThixFlash.Tests/ThixFlash.Tests.csproj -c Release --no-build --logger GitHubActions
+        timeout-minutes: 25
+        run: dotnet test tests/ThixFlash.Tests/ThixFlash.Tests.csproj -c Release --no-build --logger GitHubActions --blame-hang-timeout 8m
         env:
           THIXFLASH_SCREENSHOTS: ${{ github.workspace }}/screenshots
 
@@ -179,7 +180,8 @@ jobs:
 
       # The same tests as on Windows, here with the macOS defaults (Keychain, LaunchAgent, diskutil answers of the tests).
       - name: Test
-        run: dotnet test tests/ThixFlash.Tests/ThixFlash.Tests.csproj -c Release --no-build --logger GitHubActions
+        timeout-minutes: 25
+        run: dotnet test tests/ThixFlash.Tests/ThixFlash.Tests.csproj -c Release --no-build --logger GitHubActions --blame-hang-timeout 8m
         env:
           THIXFLASH_SCREENSHOTS: ${{ github.workspace }}/screenshots
 
@@ -226,7 +228,8 @@ jobs:
 
       # The same tests as on Windows, here on Linux.
       - name: Test
-        run: dotnet test tests/ThixFlash.Tests/ThixFlash.Tests.csproj -c Release --no-build --logger GitHubActions
+        timeout-minutes: 25
+        run: dotnet test tests/ThixFlash.Tests/ThixFlash.Tests.csproj -c Release --no-build --logger GitHubActions --blame-hang-timeout 8m
         env:
           THIXFLASH_SCREENSHOTS: ${{ github.workspace }}/screenshots
 
